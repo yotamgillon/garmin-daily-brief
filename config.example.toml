@@ -1,0 +1,15 @@
+# Copy to config.toml (or run `python -m garmin_brief setup`). config.toml is gitignored.
+
+name = ""                       # how the summary addresses you (optional)
+language = "en"                 # "en" or "he"
+timezone = "Asia/Jerusalem"     # IANA timezone; "yesterday" and "last night" are in this zone
+sleep_goal_hours = 8.0
+
+[morning]
+time = "07:30"                  # local time, HH:MM
+sleep_retry_count = 3           # retries if last night's sleep has not synced yet
+sleep_retry_minutes = 20        # wait between retries
+
+[fetch]
+delay_seconds = 1.0             # pause between Garmin API calls
+max_retries = 3                 # retries with exponential backoff

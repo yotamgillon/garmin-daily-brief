@@ -1,0 +1,92 @@
+# Build: garmin-daily-brief
+
+Build a shareable Claude Code project that pulls my Garmin data (I wear a Garmin CIRQA band, data lives in Garmin Connect), gives me summaries on demand inside Claude Code, and sends me an automatic morning brief at a time I choose. Friends will clone this repo from GitHub and run it with their own Garmin account and their own Claude subscription, so everything must be generic, configurable and safe to share.
+
+Start in plan mode. Read this whole spec, ask me any questions you have, then show me the plan before writing code.
+
+## Goals
+
+1. On demand: inside a Claude Code session in this repo I can say things like "summary for yesterday", "how did I sleep this week", "summary of November", "compare this month to last month", and get a clear written summary.
+2. Every morning at a configured time: an automatic brief with (a) yesterday's day summary and (b) last night's sleep summary. Delivered as a native desktop notification plus a saved markdown report.
+3. Shareable: a friend clones the repo, runs one setup command, logs in to Garmin once, and it works on macOS or Windows.
+
+## Stack and constraints
+
+- Python 3.11+, packaged as `garmin_brief` with a CLI entry point (`python -m garmin_brief ...`). Use `uv` or plain `venv` + `pyproject.toml`, your call, explain why.
+- Data source: the unofficial `garminconnect` Python library (it uses `garth` for auth). It is unofficial and can break, so wrap it in one adapter module so a fix only touches one file.
+- Must run on macOS and Windows. No bash-only logic in core code. Platform-specific bits (scheduler, notifications) live in a `platform/` module with one implementation per OS.
+- Timezone aware. Use the user's local timezone from config. "Yesterday" and "last night" mean local time.
+
+## Security and privacy (non-negotiable)
+
+- Never store the Garmin password anywhere, not in config, env files, logs or code. Login is interactive, run by the user in their own terminal, with MFA support. Only the token cache is kept, in `~/.garminconnect` (outside the repo).
+- Claude (you) must never run the login command or ask for the password. If tokens are missing or expired, the CLI prints a clear message telling the user to run `python -m garmin_brief login` themselves, and exits with a distinct exit code.
+- `.gitignore` must cover: `data/`, `reports/`, `config.toml`, `.env`, any token or cache files, venv folders.
+- Health data never leaves the machine except through the Claude session the user runs.
+- Add a short note in summaries and README: this is not medical advice.
+
+## CLI commands
+
+- `login` - interactive Garmin login with MFA, saves tokens.
+- `fetch --date YYYY-MM-DD` and `fetch --from YYYY-MM-DD --to YYYY-MM-DD` - pull raw data and cache it as `data/raw/YYYY-MM-DD.json`. Skip days already cached unless `--force`. Today is never treated as final. Be gentle with Garmin (small delay between calls, retries with backoff).
+- `digest --day YYYY-MM-DD | --week YYYY-Www | --month YYYY-MM | --from ... --to ...` - outputs a compact JSON digest built for an LLM to read: per-day key metrics, period averages, min/max, and comparison to the user's 7-day and 30-day baselines. Auto-fetches missing days first.
+- `morning` - fetches yesterday + last night, builds the digest, runs the headless Claude summary, saves the report, sends the notification.
+- `setup` - interactive wizard: creates `config.toml` from `config.example.toml`, asks language, morning time, timezone, name, sleep goal, then installs the scheduled job for the current OS.
+- `schedule install | remove | status` - manage the morning job separately.
+- `doctor` - checks Python version, tokens valid, config present, scheduler installed, `claude` CLI on PATH, notification works. Prints what to fix.
+
+## Metrics to collect
+
+Collect whatever Garmin returns for the device, and handle missing fields gracefully (the CIRQA has no screen and may not report everything a watch does). Never crash on a missing metric, mark it as unavailable.
+
+- Sleep: total, deep, light, REM, awake, sleep score, bedtime, wake time, sleep efficiency if available.
+- Overnight HRV and HRV status.
+- Resting heart rate.
+- Body Battery: morning value, charged, drained.
+- Stress: average, time in rest / low / medium / high.
+- Steps, active calories, intensity minutes.
+- Activities: type, duration, average HR, training effect if available.
+- Respiration and SpO2 if available.
+- Training readiness / recovery if available.
+
+## Claude Code integration
+
+- `CLAUDE.md` at the root: explains the project, the CLI, the security rules above (especially: never run login, never ask for passwords, never commit data), and how to answer summary requests: always call `digest` first and base every number on its output, never invent numbers.
+- Project skills in `.claude/skills/` (shared with the repo):
+  - `garmin-summary` - handles "day / week / month / range / compare" requests. Picks the right `digest` call from natural language, writes the summary in the language from config.
+  - `morning-brief` - the format used by the morning job.
+- Summary format (both skills): short headline of how the day / sleep went, key numbers with comparison to baseline (for example "resting HR 52, 3 below your 30-day average"), what stood out, one or two practical takeaways. Plain and direct, no fluff. Keep the morning brief readable in under a minute.
+- Language: from `config.toml` (`language = "he"` or `"en"`). Hebrew must render correctly in the markdown report and in the notification.
+
+## Morning automation
+
+- The scheduled job runs `python -m garmin_brief morning`.
+- That command calls Claude headless: `claude -p` with the `morning-brief` skill, passing the digest, with the narrowest possible allowed tools (read the digest, write the report, nothing else). No network tools, no shell beyond what is needed.
+- Output: `reports/YYYY-MM-DD.md` plus a native notification with the headline and a way to open the full report.
+  - macOS: launchd LaunchAgent (`StartCalendarInterval`, so a missed run fires on wake). Notification via `osascript` or `terminal-notifier` if installed.
+  - Windows: Task Scheduler via `schtasks` (with "run as soon as possible after a missed start"). Notification via a PowerShell toast, no paid dependencies.
+- If Garmin has not synced last night's sleep yet, retry a few times with a delay, then send the brief with what exists and say sleep data was not synced.
+- If tokens expired, the notification says "Garmin login expired, run: python -m garmin_brief login".
+- Log every run to `logs/` (gitignored), with no health data in logs beyond dates and status.
+- In a normal Claude Code session, "show me this morning's brief" reads the latest report.
+
+## Quality
+
+- pytest tests using fixture JSON files with fake data (no network, no real data in the repo). Cover: digest math, baselines, missing metrics, timezone edge cases around midnight, week and month boundaries.
+- Type hints, small modules, clear errors.
+- `README.md` in English with a short Hebrew quick-start section at the top: requirements (Python, Claude Code, a Claude subscription, a Garmin device synced to Garmin Connect), install, `setup`, `login`, first `doctor` run, how to ask for summaries, how to change the morning time, how to uninstall the scheduled job, the unofficial-API warning and the not-medical-advice note.
+- A `CONTRIBUTING`-style short section on how friends report breakage.
+
+## Order of work
+
+1. Plan and questions.
+2. Project skeleton, config, `.gitignore`, `CLAUDE.md`.
+3. Garmin adapter + `login` + `fetch` (I will run `login` myself, then you test `fetch` for yesterday).
+4. `digest` + tests.
+5. Skills and on-demand summaries, test them on my real data.
+6. Headless morning flow + notification, test by running `morning` manually.
+7. Scheduler for macOS (my machine), then Windows implementation.
+8. `setup`, `doctor`, README.
+9. Final check: fresh clone into a temp folder, follow the README as a new user would, fix anything that breaks.
+
+Commit after each step with clear messages. Do not push to GitHub until I say so.

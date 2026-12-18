@@ -1,0 +1,33 @@
+# Personal health data and reports (never commit)
+data/
+reports/
+logs/
+
+# Personal config and secrets
+config.toml
+.env
+.env.*
+*.token
+*.tokens
+oauth*_token*.json
+.garminconnect/
+.garth/
+
+# Python environments and caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
