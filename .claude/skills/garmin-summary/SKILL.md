@@ -35,7 +35,7 @@ Add `--no-fetch` only if the user is offline or asks for cached data.
 ## 2. Read the digest
 
 - `freshness.line` is the "Last sync" line. `freshness.stale: true` means the band has not synced recently.
-- `days[]`: per-day metrics. A day with `partial: true` is still in progress. `available: false` means no cached data.
+- `days[]`: per-day metrics. A day with `partial: true` is still in progress: show it but exclude it from averages and conclusions (the digest already excludes its daytime totals, resting HR and readiness from `summary`). `available: false` means no cached data.
 - `summary`: per-metric `avg`, `min`/`max` with dates, `n` (days that had the metric), `sum` for additive metrics.
 - `comparison`: `period_avg` vs `baseline_7d` / `baseline_30d` with `delta_vs_*`. Positive delta = above baseline. Judge direction yourself (lower resting HR is generally good, lower HRV is not).
 - `baselines.*.note` / `comparison.*_note` = `baseline: N days` means the baseline has under 7 days of history.
@@ -43,7 +43,14 @@ Add `--no-fetch` only if the user is offline or asks for cached data.
 
 ## 3. Write the summary
 
-Language: use the digest's `language` field (`en` or `he`). In Hebrew, write natural Hebrew, keep numbers and units (bpm, ms, h) as digits, and keep it short enough to read on one screen.
+Language: use the digest's `language` field (`en` or `he`).
+
+Hebrew rules:
+- Natural Hebrew, short enough for one screen. Numbers and units stay as digits (`ms`, `Body Battery` and other product terms may stay in Latin script). `freshness.line` is already Hebrew, copy it as is.
+- **Never use gendered second person** (no "ישנת", "צעדת", "אתה/את"). Use impersonal forms: "נרשמה השינה הקצרה ביותר", "כדאי לשלב", "שווה לבדוק".
+- Translate the baseline label: `baseline: N days` becomes `בסיס השוואה: N ימים` (`baseline: 1 day` becomes `בסיס השוואה: יום אחד`).
+- Keep numbers exactly as in the digest. When rounding, round every figure of a comparison the same way so that differences still add up.
+- Describe relative changes by computing them from the digest (delta divided by baseline), not by impression. Say "the biggest drop" only for the metric with the largest relative change.
 
 Structure, plain and direct, no fluff:
 
@@ -52,10 +59,10 @@ Structure, plain and direct, no fluff:
 3. **Key numbers** with comparison to baseline, e.g. "resting HR 52, 3 below your 30-day average". Use only metrics that exist. Typical set: sleep (total, score, deep/REM), HRV, resting HR, Body Battery morning, stress avg, steps, active calories, intensity minutes, activities, training readiness.
 4. **What stood out**: the 1-3 biggest deviations or best/worst days (use `min_date` / `max_date`).
 5. **Takeaways**: one or two practical, specific suggestions.
-6. If any baseline has a `baseline: N days` note, show that label next to the affected comparison and say it is still forming. Do not present such comparisons as established norms.
+6. Describe baseline length ONLY from `baselines.*.days_with_data` and `data_from` / `data_to` (days before the period that have device data). Never state the account's total history length in the same answer, it only creates conflicting numbers. If `baseline_7d` and `baseline_30d` are identical (same few days), say so once instead of repeating. If any baseline has a `baseline: N days` note, show that label next to the affected comparison and say it is still forming. Do not present such comparisons as established norms.
 7. Last line: "Informational only, not medical advice." (Hebrew: "מידע בלבד, לא ייעוץ רפואי.")
 
-For comparisons (A vs B): table or short list of metrics with A, B and the difference (computed only from the two digests' `summary` values), then what changed and why it might matter.
+For comparisons (A vs B): table or short list of metrics with A, B and the difference (computed only from the two digests' `summary` values), then what changed and why it might matter. Check each digest's `period.days_with_data` and `notes`: when one side has fewer days of device data (for example the period before the band had data), say how many days each side has, label the comparison `baseline: N days` and present differences as indicative only. A day with no device data is not a zero.
 
 ## 4. Errors
 

@@ -35,7 +35,7 @@ class Freshness:
         if not self.known:
             return "Last sync: unknown" if language == "en" else "סנכרון אחרון: לא ידוע"
         when = datetime.fromisoformat(self.last_sync_local).strftime("%Y-%m-%d %H:%M")
-        age = _age_text(self.age_hours or 0.0)
+        age = _age_text(self.age_hours or 0.0, language)
         if language == "he":
             return f"סנכרון אחרון: {when} ({age})"
         return f"Last sync: {when} ({age} ago)"
@@ -48,7 +48,16 @@ class Freshness:
         return text[0].upper() + text[1:] if language == "en" else text
 
 
-def _age_text(hours: float) -> str:
+def _age_text(hours: float, language: str = "en") -> str:
+    """Human age. English: '23 min' / '1.5 h' / '2.0 days' (caller adds 'ago').
+    Hebrew: complete phrase such as 'לפני 23 דקות'."""
+    if language == "he":
+        if hours < 1:
+            m = round(hours * 60)
+            return "לפני דקה" if m == 1 else f"לפני {m} דקות"
+        if hours < 48:
+            return f"לפני {hours:.1f} שעות"
+        return f"לפני {hours / 24:.1f} ימים"
     if hours < 1:
         return f"{round(hours * 60)} min"
     if hours < 48:

@@ -23,8 +23,14 @@ MIN_BASELINE_DAYS = 7  # below this a baseline is "still forming" and is labelle
 PARTIAL_SENSITIVE = {
     "steps", "active_kcal", "intensity_min_total", "stress_avg", "stress_high_min",
     "body_battery_charged", "body_battery_drained", "activity_count", "activity_min",
+    # a "so far today" reading, often taken before sleep, so not comparable to full days
+    "resting_hr", "training_readiness",
 }
 ADDITIVE = {"steps", "active_kcal", "intensity_min_total", "activity_count", "activity_min"}
+
+
+def _baseline_label(n: int) -> str:
+    return f"baseline: {n} day" if n == 1 else f"baseline: {n} days"
 
 
 def load_raw(day: date, raw_dir: Path = RAW_DIR) -> dict | None:
@@ -85,13 +91,15 @@ def _baseline(start: date, window: int, cfg: Config, raw_dir: Path, today: date)
     result = {
         "window": [b_start.isoformat(), b_end.isoformat()],
         "days_with_data": len(days),
+        "data_from": days[0]["date"] if days else None,
+        "data_to": days[-1]["date"] if days else None,
         "metrics": {
             name: {"avg": round(sum(v for _, v in pts) / len(pts), 2), "n": len(pts)}
             for name, pts in series.items()
         },
     }
     if len(days) < MIN_BASELINE_DAYS:
-        result["note"] = f"baseline: {len(days)} days"
+        result["note"] = _baseline_label(len(days))
     return result
 
 
@@ -138,7 +146,7 @@ def build_digest(
                 entry[f"baseline_{key}"] = b["avg"]
                 entry[f"delta_vs_{key}"] = round(stat["avg"] - b["avg"], 2)
                 if b["n"] < MIN_BASELINE_DAYS:
-                    entry[f"baseline_{key}_note"] = f"baseline: {b['n']} days"
+                    entry[f"baseline_{key}_note"] = _baseline_label(b["n"])
             elif base.get("note"):
                 entry[f"baseline_{key}_note"] = base["note"]
         comparison[name] = entry
@@ -146,6 +154,9 @@ def build_digest(
     unavailable = [d["date"] for d in days if not d.get("available", True)]
     if unavailable:
         notes.append(f"no cached data for: {', '.join(unavailable)}")
+    no_device = [d["date"] for d in days if d.get("available", True) and not has_device_data(d)]
+    if no_device:
+        notes.append(f"device reported no data on: {', '.join(no_device)} (before the band had data, or not worn)")
 
     return _prune({
         "schema": 1,
@@ -153,7 +164,7 @@ def build_digest(
         "period": {
             "kind": period.kind, "label": period.label,
             "start": period.start.isoformat(), "end": last_day.isoformat() if requested else period.end.isoformat(),
-            "days": len(requested), "days_with_data": sum(1 for d in days if d.get("available", True)),
+            "days": len(requested), "days_with_data": sum(1 for d in days if d.get("available", True) and has_device_data(d)),
         },
         "timezone": cfg.timezone,
         "language": cfg.language,

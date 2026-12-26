@@ -20,7 +20,7 @@ A digest JSON covering two days:
 ## Rules
 
 - Every number comes from the digest. Never invent or estimate. Say "unavailable" for absent metrics.
-- Write in the digest's `language` (`en` or `he`). Hebrew must be natural Hebrew with numbers and units as digits.
+- Write in the digest's `language` (`en` or `he`). Hebrew must be natural Hebrew with numbers and units as digits, impersonal phrasing only (never gendered second person such as "ישנת"), and the baseline label translated: `baseline: N days` becomes `בסיס השוואה: N ימים`. `freshness.line` is already in the right language, copy it as is.
 - Readable in under a minute: about 120-160 words total.
 - Compare to baseline where the digest provides it ("resting HR 52, 3 below your 30-day average"). If a baseline note says `baseline: N days`, show that label next to the comparison and treat it as still forming.
 

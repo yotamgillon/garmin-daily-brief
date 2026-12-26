@@ -207,3 +207,33 @@ def test_days_without_device_data_do_not_pollute_baselines_or_stats(tmp_path, cf
     assert "activity_count" not in d["baselines"]["7d"]["metrics"]
     d2 = run(tmp_path, cfg, now, parse_range("2026-03-09", "2026-03-10"))
     assert d2["summary"]["activity_count"]["n"] == 1             # empty day not counted as "0 activities"
+
+
+def test_baseline_reports_the_dates_it_is_really_built_from(tmp_path, cfg, now):
+    write_days(tmp_path, [make_day(date(2026, 3, 6)), make_day(date(2026, 3, 8)), make_day(date(2026, 3, 10))])
+    d = run(tmp_path, cfg, now, parse_day("2026-03-10"))
+    b = d["baselines"]["7d"]
+    assert (b["days_with_data"], b["data_from"], b["data_to"]) == (2, "2026-03-06", "2026-03-08")
+
+
+def test_period_days_with_data_counts_device_data_not_cache_files(tmp_path, cfg, now):
+    empty = {"date": "2026-03-09", "fetched_at": "2026-03-10T08:00:00+02:00", "errors": {},
+             "sections": {"stats": {"totalSteps": 0}, "activities": []}}
+    write_days(tmp_path, [empty, make_day(date(2026, 3, 10))])
+    d = run(tmp_path, cfg, now, parse_range("2026-03-09", "2026-03-10"))
+    assert d["period"]["days"] == 2 and d["period"]["days_with_data"] == 1
+    assert any("device reported no data on: 2026-03-09" in n for n in d["notes"])
+
+
+def test_single_day_baseline_label_is_singular(tmp_path, cfg, now):
+    write_days(tmp_path, [make_day(date(2026, 3, 9)), make_day(date(2026, 3, 10))])
+    d = run(tmp_path, cfg, now, parse_day("2026-03-10"))
+    assert d["baselines"]["7d"]["note"] == "baseline: 1 day"
+
+
+def test_in_progress_day_does_not_feed_readiness_or_resting_hr_stats(tmp_path, cfg, now):
+    write_days(tmp_path, [make_day(date(2026, 3, 19), restingHeartRate=60), make_day(date(2026, 3, 20), restingHeartRate=90)])
+    d = run(tmp_path, cfg, now, parse_range("2026-03-19", "2026-03-20"))
+    assert d["summary"]["resting_hr"]["n"] == 1 and d["summary"]["resting_hr"]["avg"] == 60.0
+    assert d["summary"]["training_readiness"]["n"] == 1
+    assert d["days"][1]["resting_hr"] == 90                      # still visible in the day itself

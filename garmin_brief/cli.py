@@ -141,6 +141,8 @@ def cmd_backfill(args: argparse.Namespace) -> int:
     session = gcl.GarminSession.from_tokens()
     res = backfill(session, cfg, days=args.days, log=lambda m: print(m, flush=True))
     print(f"done: {res.fetched} fetched, {res.from_cache} already cached, {res.empty_days} without device data")
+    if res.oldest_with_data:
+        print(f"history with data starts {res.oldest_with_data.isoformat()}")
     _report_freshness(session, cfg)
     return EXIT_OK
 

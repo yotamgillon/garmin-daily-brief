@@ -47,3 +47,11 @@ def test_save_roundtrip(tmp_path):
     p = tmp_path / "s.json"
     save(evaluate(NOW - timedelta(hours=4), CFG, NOW), p)
     assert json.loads(p.read_text(encoding="utf-8"))["stale"] is True
+
+
+def test_hebrew_line_is_natural_hebrew():
+    f = evaluate(NOW - timedelta(minutes=23), CFG, NOW)
+    assert f.line("he").endswith("(לפני 23 דקות)")
+    assert evaluate(NOW - timedelta(minutes=1), CFG, NOW).line("he").endswith("(לפני דקה)")
+    assert evaluate(NOW - timedelta(hours=5), CFG, NOW).line("he").endswith("(לפני 5.0 שעות)")
+    assert evaluate(NOW - timedelta(hours=72), CFG, NOW).line("he").endswith("(לפני 3.0 ימים)")
