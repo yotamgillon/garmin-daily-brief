@@ -142,23 +142,26 @@ def _activity(a: dict, tz: ZoneInfo) -> dict:
 
 
 def _readiness(raw: dict, wake_ms: Any = None) -> dict | None:
-    """Morning readiness = first reading at/after wake-up (falls back to the day's first)."""
+    """Morning readiness = first reading at/after wake-up. None when wake-up time is unknown."""
     items = _g(raw, "sections", "training_readiness")
     if not isinstance(items, list):
         return None
     items = sorted((i for i in items if isinstance(i, dict) and i.get("score") is not None), key=lambda i: str(i.get("timestamp")))
     if not items:
         return None
+    if not isinstance(wake_ms, (int, float)):
+        # No sleep recorded, so no wake-up time: a "morning" reading cannot be identified
+        # (the day's first reading may predate sleep). Report it as unavailable.
+        return None
+    wake = datetime.fromtimestamp(wake_ms / 1000, timezone.utc).replace(tzinfo=None)
     pick = items[0]
-    if isinstance(wake_ms, (int, float)):
-        wake = datetime.fromtimestamp(wake_ms / 1000, timezone.utc).replace(tzinfo=None)
-        for item in items:
-            try:
-                if datetime.fromisoformat(str(item["timestamp"])) >= wake:
-                    pick = item
-                    break
-            except (ValueError, KeyError):
-                continue
+    for item in items:
+        try:
+            if datetime.fromisoformat(str(item["timestamp"])) >= wake:
+                pick = item
+                break
+        except (ValueError, KeyError):
+            continue
     return {
         "score": _num(pick.get("score"), 0),
         "level": pick.get("level"),

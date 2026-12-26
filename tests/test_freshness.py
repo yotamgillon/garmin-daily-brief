@@ -55,3 +55,8 @@ def test_hebrew_line_is_natural_hebrew():
     assert evaluate(NOW - timedelta(minutes=1), CFG, NOW).line("he").endswith("(לפני דקה)")
     assert evaluate(NOW - timedelta(hours=5), CFG, NOW).line("he").endswith("(לפני 5.0 שעות)")
     assert evaluate(NOW - timedelta(hours=72), CFG, NOW).line("he").endswith("(לפני 3.0 ימים)")
+
+
+def test_under_a_minute_reads_as_just_now():
+    f = evaluate(NOW - timedelta(seconds=20), CFG, NOW)
+    assert f.line("en").endswith("(just now)") and f.line("he").endswith("(ממש עכשיו)")

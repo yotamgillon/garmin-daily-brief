@@ -57,6 +57,11 @@ def build_parser() -> argparse.ArgumentParser:
     bf = sub.add_parser("backfill", help="Download recent history once, to form baselines")
     bf.add_argument("--days", type=int, default=DEFAULT_DAYS, help=f"days back from yesterday (default {DEFAULT_DAYS})")
 
+    mo = sub.add_parser("morning", help="Fetch, summarize with headless Claude, save the report, notify")
+    mo.add_argument("--no-notify", action="store_true", help="skip the desktop notification")
+    mo.add_argument("--no-retry", action="store_true", help="do not wait for last night's sleep to sync")
+    mo.add_argument("--date", type=_parse_date, help="pretend today is this date (testing)")
+
     sub.add_parser("sync-status", help="Show when the band last synced to Garmin Connect")
     return parser
 
@@ -147,6 +152,36 @@ def cmd_backfill(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_morning(args: argparse.Namespace) -> int:
+    from datetime import datetime, time as dtime
+
+    from garmin_brief.morning import TITLES, LOGIN_EXPIRED, run_morning
+    from garmin_brief.platform import Notification, notify
+
+    cfg = load_config()
+    now = datetime.combine(args.date, dtime(7, 30), cfg.tz) if args.date else None
+    try:
+        session = gcl.GarminSession.from_tokens()
+    except gcl.LoginRequired:
+        # Tokens already unusable: tell the user through the notification too.
+        if not args.no_notify:
+            try:
+                notify(Notification(TITLES[cfg.language], LOGIN_EXPIRED[cfg.language]))
+            except Exception:  # noqa: BLE001
+                pass
+        raise
+    result = run_morning(
+        cfg, session, now=now,
+        notify=None if args.no_notify else notify,
+        retries_allowed=0 if args.no_retry else None,
+    )
+    if result.report_path:
+        print(f"report: {result.report_path}")
+        print(f"headline: {result.headline}")
+    print(f"status: {result.status} (sleep synced: {result.sleep_synced}, retries: {result.retries})")
+    return result.exit_code
+
+
 def cmd_sync_status() -> int:
     cfg = load_config()
     _report_freshness(gcl.GarminSession.from_tokens(), cfg)
@@ -160,6 +195,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_login()
         if args.command == "fetch":
             return cmd_fetch(args)
+        if args.command == "morning":
+            return cmd_morning(args)
         if args.command == "backfill":
             return cmd_backfill(args)
         if args.command == "digest":

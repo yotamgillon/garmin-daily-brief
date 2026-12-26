@@ -87,3 +87,21 @@ def test_fetch_days_skips_final_unless_force(tmp_path):
 def test_corrupt_cache_is_refetched(tmp_path):
     (tmp_path / "2026-03-01.json").write_text("{not json", encoding="utf-8")
     assert not is_cached_final(date(2026, 3, 1), CFG, tmp_path)
+
+
+def test_total_failure_raises_and_caches_nothing(tmp_path):
+    from garmin_brief.garmin_client import RateLimited
+
+    class Down:
+        def fetch_section(self, name, day):
+            raise GarminError("network down")
+
+    class Limited:
+        def fetch_section(self, name, day):
+            raise RateLimited("429")
+
+    with pytest.raises(GarminError):
+        fetch_day(Down(), date(2026, 3, 1), CFG, raw_dir=tmp_path, sleep=no_sleep)
+    with pytest.raises(RateLimited):
+        fetch_day(Limited(), date(2026, 3, 1), CFG, raw_dir=tmp_path, sleep=no_sleep)
+    assert list(tmp_path.glob("*.json")) == []

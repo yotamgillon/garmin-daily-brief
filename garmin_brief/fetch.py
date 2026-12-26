@@ -64,6 +64,7 @@ def fetch_day(
     """
     sections: dict[str, object] = {}
     errors: dict[str, str] = {}
+    rate_limited = False
     for name in GarminSession.SECTIONS:
         try:
             sections[name] = _with_backoff(
@@ -71,7 +72,15 @@ def fetch_day(
             )
         except (RateLimited, GarminError) as exc:
             errors[name] = str(exc)[:200]
+            rate_limited = rate_limited or isinstance(exc, RateLimited)
         sleep(cfg.fetch_delay_seconds)
+
+    if not sections:
+        # Every section failed: Garmin/network is down or we are rate limited. Do not
+        # cache an empty day or pretend success; let the caller report it.
+        if rate_limited:
+            raise RateLimited(f"every section failed for {day.isoformat()} (rate limited)")
+        raise GarminError(f"every section failed for {day.isoformat()}")
 
     payload = {
         "date": day.isoformat(),

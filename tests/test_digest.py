@@ -237,3 +237,9 @@ def test_in_progress_day_does_not_feed_readiness_or_resting_hr_stats(tmp_path, c
     assert d["summary"]["resting_hr"]["n"] == 1 and d["summary"]["resting_hr"]["avg"] == 60.0
     assert d["summary"]["training_readiness"]["n"] == 1
     assert d["days"][1]["resting_hr"] == 90                      # still visible in the day itself
+
+
+def test_readiness_is_unavailable_when_no_sleep_so_no_wake_time(cfg):
+    raw = load_fixture("raw_full.json")
+    raw["sections"]["sleep"] = {"dailySleepDTO": {"sleepTimeSeconds": None}}
+    assert normalize_day(raw, cfg.tz)["training_readiness"] is None

@@ -46,7 +46,7 @@ Add `--no-fetch` only if the user is offline or asks for cached data.
 Language: use the digest's `language` field (`en` or `he`).
 
 Hebrew rules:
-- Natural Hebrew, short enough for one screen. Numbers and units stay as digits (`ms`, `Body Battery` and other product terms may stay in Latin script). `freshness.line` is already Hebrew, copy it as is.
+- Natural Hebrew, short enough for one screen. Numbers and units stay as digits. Always write `Body Battery`, `HRV` and similar product terms in Latin script, never translated. The device is a band: say "המכשיר", not "השעון". `freshness.line` is already Hebrew, copy it as is.
 - **Never use gendered second person** (no "ישנת", "צעדת", "אתה/את"). Use impersonal forms: "נרשמה השינה הקצרה ביותר", "כדאי לשלב", "שווה לבדוק".
 - Translate the baseline label: `baseline: N days` becomes `בסיס השוואה: N ימים` (`baseline: 1 day` becomes `בסיס השוואה: יום אחד`).
 - Keep numbers exactly as in the digest. When rounding, round every figure of a comparison the same way so that differences still add up.

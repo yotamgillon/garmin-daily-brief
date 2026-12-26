@@ -38,7 +38,7 @@ class Freshness:
         age = _age_text(self.age_hours or 0.0, language)
         if language == "he":
             return f"סנכרון אחרון: {when} ({age})"
-        return f"Last sync: {when} ({age} ago)"
+        return f"Last sync: {when} ({age if age == 'just now' else age + ' ago'})"
 
     def notification_hint(self, language: str = "en") -> str | None:
         """Text to add to the notification, or None when data is fresh/unknown."""
@@ -51,6 +51,8 @@ class Freshness:
 def _age_text(hours: float, language: str = "en") -> str:
     """Human age. English: '23 min' / '1.5 h' / '2.0 days' (caller adds 'ago').
     Hebrew: complete phrase such as 'לפני 23 דקות'."""
+    if hours * 60 < 1:
+        return "ממש עכשיו" if language == "he" else "just now"
     if language == "he":
         if hours < 1:
             m = round(hours * 60)
