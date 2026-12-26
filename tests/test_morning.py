@@ -212,3 +212,30 @@ def test_windows_toast_passes_text_by_environment_only():
     script = base64.b64decode(cmd[-1]).decode("utf-16-le")
     assert "calc" not in script and "הודעה" not in script       # user text is not in the code
     assert "GB_TITLE" in script and "activationType" in script
+
+
+def test_macos_falls_back_to_osascript_when_terminal_notifier_is_not_allowed(monkeypatch):
+    calls = []
+
+    class P:
+        def __init__(self, rc, err=""):
+            self.returncode, self.stderr, self.stdout = rc, err, ""
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd[0])
+        return P(3, "Notifications are not allowed for this application") if cmd[0].endswith("terminal-notifier") else P(0)
+
+    monkeypatch.setattr(macos.shutil, "which", lambda n: "/opt/homebrew/bin/terminal-notifier")
+    monkeypatch.setattr(macos.subprocess, "run", fake_run)
+    assert macos.send(Notification("T", "M", Path("/tmp/r.md"))) == "osascript-fallback"
+    assert calls == ["/opt/homebrew/bin/terminal-notifier", "osascript"]
+
+
+def test_macos_reports_both_failures(monkeypatch):
+    class P:
+        returncode, stderr, stdout = 1, "boom", ""
+    monkeypatch.setattr(macos.shutil, "which", lambda n: None)
+    monkeypatch.setattr(macos.subprocess, "run", lambda cmd, **kw: P())
+    from garmin_brief.platform.base import NotifyError
+    with pytest.raises(NotifyError, match="osascript exited 1: boom"):
+        macos.send(Notification("T", "M"))

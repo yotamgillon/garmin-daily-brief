@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+from pathlib import Path
 
 from garmin_brief.platform.base import Notification, NotifyError
 
@@ -16,25 +17,47 @@ OSASCRIPT = [
 ]
 
 
-def build_command(note: Notification) -> list[str]:
-    """Command to run. Text is passed as arguments, never spliced into script code,
-    so quotes and Hebrew need no escaping."""
-    notifier = shutil.which("terminal-notifier")
-    if notifier:
-        cmd = [notifier, "-title", note.title, "-message", note.message]
-        if note.open_path:
-            cmd += ["-open", note.open_path.resolve().as_uri()]
-        return cmd
+def _terminal_notifier_command(note: Notification, notifier: str) -> list[str]:
+    cmd = [notifier, "-title", note.title, "-message", note.message]
+    if note.open_path:
+        cmd += ["-open", note.open_path.resolve().as_uri()]
+    return cmd
+
+
+def _osascript_command(note: Notification) -> list[str]:
     message = note.message
     if note.open_path:
         message += f"\n{note.open_path}"
     return [*OSASCRIPT, note.title, message]
 
 
+def build_command(note: Notification) -> list[str]:
+    """Preferred command. Text is passed as arguments, never spliced into script code,
+    so quotes and Hebrew need no escaping."""
+    notifier = shutil.which("terminal-notifier")
+    return _terminal_notifier_command(note, notifier) if notifier else _osascript_command(note)
+
+
+def _run(cmd: list[str]) -> None:
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=20)
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+        raise NotifyError(f"{Path(cmd[0]).name} exited {proc.returncode}: {detail[0] if detail else 'no output'}")
+
+
 def send(note: Notification) -> str:
-    cmd = build_command(note)
+    """Try terminal-notifier (click opens the report); if it is missing or macOS has not
+    allowed it, fall back to osascript. Returns the method that worked."""
+    notifier = shutil.which("terminal-notifier")
+    failure = ""
+    if notifier:
+        try:
+            _run(_terminal_notifier_command(note, notifier))
+            return "terminal-notifier"
+        except (OSError, subprocess.SubprocessError, NotifyError) as exc:
+            failure = str(exc)
     try:
-        subprocess.run(cmd, check=True, capture_output=True, timeout=20)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise NotifyError(f"notification failed: {type(exc).__name__}") from exc
-    return "terminal-notifier" if cmd[0].endswith("terminal-notifier") else "osascript"
+        _run(_osascript_command(note))
+    except (OSError, subprocess.SubprocessError, NotifyError) as exc:
+        raise NotifyError(f"notification failed ({failure + '; ' if failure else ''}{exc})") from exc
+    return "osascript-fallback" if notifier else "osascript"

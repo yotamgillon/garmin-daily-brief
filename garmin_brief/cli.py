@@ -13,6 +13,7 @@ from garmin_brief.config import ConfigError, load_config
 from garmin_brief.backfill import DEFAULT_DAYS, backfill
 from garmin_brief.digest import build_digest
 from garmin_brief.fetch import date_range, fetch_days, period_days_to_fetch
+from garmin_brief.platform.base import ScheduleError
 from garmin_brief.periods import PeriodError, parse_day, parse_last, parse_month, parse_range, parse_week, resolve_keyword
 
 EXIT_OK = 0
@@ -61,6 +62,9 @@ def build_parser() -> argparse.ArgumentParser:
     mo.add_argument("--no-notify", action="store_true", help="skip the desktop notification")
     mo.add_argument("--no-retry", action="store_true", help="do not wait for last night's sleep to sync")
     mo.add_argument("--date", type=_parse_date, help="pretend today is this date (testing)")
+
+    sch = sub.add_parser("schedule", help="Manage the daily morning job")
+    sch.add_argument("action", choices=["install", "remove", "status"])
 
     sub.add_parser("sync-status", help="Show when the band last synced to Garmin Connect")
     return parser
@@ -182,6 +186,26 @@ def cmd_morning(args: argparse.Namespace) -> int:
     return result.exit_code
 
 
+def cmd_schedule(args: argparse.Namespace) -> int:
+    from garmin_brief.platform import install_schedule, remove_schedule, schedule_status
+    from garmin_brief.schedule import make_job_spec
+
+    if args.action == "install":
+        cfg = load_config()
+        spec = make_job_spec(cfg)
+        where = install_schedule(spec)
+        print(f"Installed: morning brief daily at {spec.time_text} ({cfg.timezone}).\n  {where}")
+        print(f"To change the time, edit [morning] time in config.toml and run: python -m garmin_brief schedule install")
+        if spec.claude_path is None:
+            print("Warning: the `claude` CLI was not found on PATH, so briefs will use the plain fallback summary.")
+    elif args.action == "remove":
+        print("Removed the morning job." if remove_schedule() else "No morning job was installed.")
+    else:
+        st = schedule_status()
+        print(f"installed: {st.installed}" + (f"\nschedule: {st.schedule}" if st.schedule else "") + (f"\n{st.detail}" if st.detail else ""))
+    return EXIT_OK
+
+
 def cmd_sync_status() -> int:
     cfg = load_config()
     _report_freshness(gcl.GarminSession.from_tokens(), cfg)
@@ -195,6 +219,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_login()
         if args.command == "fetch":
             return cmd_fetch(args)
+        if args.command == "schedule":
+            return cmd_schedule(args)
         if args.command == "morning":
             return cmd_morning(args)
         if args.command == "backfill":
@@ -212,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"Config problem: {exc}", file=sys.stderr)
         return EXIT_CONFIG
-    except (gcl.GarminError, PeriodError, ValueError) as exc:
+    except (gcl.GarminError, PeriodError, ScheduleError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return EXIT_ERROR
     return EXIT_OK
