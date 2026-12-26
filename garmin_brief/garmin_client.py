@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import getpass
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -114,3 +115,21 @@ class GarminSession:
             raise RateLimited(str(exc)) from exc
         except Exception as exc:  # noqa: BLE001 - library raises varied types
             raise GarminError(f"{type(exc).__name__}: {exc}") from exc
+
+    def last_sync(self) -> datetime | None:
+        """UTC time of the last device upload to Garmin Connect, or None if
+        Garmin does not report it. It is the last upload of ANY of the user's
+        devices (Garmin's "last used device"), which is the right signal for
+        "is my data fresh". We cannot trigger a sync from code."""
+        try:
+            info = self._api.get_device_last_used()
+            millis = info.get("lastUsedDeviceUploadTime")
+            if not millis:
+                return None
+            return datetime.fromtimestamp(int(millis) / 1000, timezone.utc)
+        except gc.GarminConnectAuthenticationError as exc:
+            raise LoginRequired(f"Garmin tokens expired or rejected: {exc}") from exc
+        except gc.GarminConnectTooManyRequestsError as exc:
+            raise RateLimited(str(exc)) from exc
+        except Exception:  # noqa: BLE001 - freshness is best effort, never fatal
+            return None

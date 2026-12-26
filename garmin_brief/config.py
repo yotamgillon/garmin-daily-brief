@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = PROJECT_ROOT / "config.toml"
 DATA_DIR = PROJECT_ROOT / "data"
+SYNC_STATUS_PATH = DATA_DIR / "sync_status.json"
 RAW_DIR = DATA_DIR / "raw"
 REPORTS_DIR = PROJECT_ROOT / "reports"
 LOGS_DIR = PROJECT_ROOT / "logs"
@@ -31,6 +32,7 @@ class Config:
     sleep_retry_minutes: int = 20
     fetch_delay_seconds: float = 1.0
     fetch_max_retries: int = 3
+    stale_after_hours: float = 3.0
     extra: dict = field(default_factory=dict)
 
     @property
@@ -68,6 +70,7 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         sleep_retry_minutes=int(morning.get("sleep_retry_minutes", 20)),
         fetch_delay_seconds=float(fetch.get("delay_seconds", 1.0)),
         fetch_max_retries=int(fetch.get("max_retries", 3)),
+        stale_after_hours=float(raw.get("freshness", {}).get("stale_after_hours", 3.0)),
     )
     _validate(cfg)
     return cfg
@@ -84,5 +87,7 @@ def _validate(cfg: Config) -> None:
         datetime.strptime(cfg.morning_time, "%H:%M")
     except ValueError as exc:
         raise ConfigError(f"morning.time must be HH:MM, got {cfg.morning_time!r}") from exc
+    if cfg.stale_after_hours <= 0:
+        raise ConfigError("freshness.stale_after_hours must be > 0")
     if cfg.sleep_retry_count < 0 or cfg.sleep_retry_minutes < 0:
         raise ConfigError("sleep_retry_count and sleep_retry_minutes must be >= 0")

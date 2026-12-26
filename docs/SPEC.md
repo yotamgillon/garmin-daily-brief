@@ -13,7 +13,7 @@ Start in plan mode. Read this whole spec, ask me any questions you have, then sh
 ## Stack and constraints
 
 - Python 3.11+, packaged as `garmin_brief` with a CLI entry point (`python -m garmin_brief ...`). Use `uv` or plain `venv` + `pyproject.toml`, your call, explain why.
-- Data source: the unofficial `garminconnect` Python library (it uses `garth` for auth). It is unofficial and can break, so wrap it in one adapter module so a fix only touches one file.
+- Data source: the unofficial `garminconnect` Python library (v0.3.x does its own auth and token cache, `garth` is no longer used). It is unofficial and can break, so wrap it in one adapter module so a fix only touches one file.
 - Must run on macOS and Windows. No bash-only logic in core code. Platform-specific bits (scheduler, notifications) live in a `platform/` module with one implementation per OS.
 - Timezone aware. Use the user's local timezone from config. "Yesterday" and "last night" mean local time.
 
@@ -28,6 +28,7 @@ Start in plan mode. Read this whole spec, ask me any questions you have, then sh
 ## CLI commands
 
 - `login` - interactive Garmin login with MFA, saves tokens.
+- `sync-status` - show when the band last synced to Garmin Connect and whether that is stale (see Data freshness).
 - `fetch --date YYYY-MM-DD` and `fetch --from YYYY-MM-DD --to YYYY-MM-DD` - pull raw data and cache it as `data/raw/YYYY-MM-DD.json`. Skip days already cached unless `--force`. Today is never treated as final. Be gentle with Garmin (small delay between calls, retries with backoff).
 - `digest --day YYYY-MM-DD | --week YYYY-Www | --month YYYY-MM | --from ... --to ...` - outputs a compact JSON digest built for an LLM to read: per-day key metrics, period averages, min/max, and comparison to the user's 7-day and 30-day baselines. Auto-fetches missing days first.
 - `morning` - fetches yesterday + last night, builds the digest, runs the headless Claude summary, saves the report, sends the notification.
@@ -55,20 +56,30 @@ Collect whatever Garmin returns for the device, and handle missing fields gracef
 - Project skills in `.claude/skills/` (shared with the repo):
   - `garmin-summary` - handles "day / week / month / range / compare" requests. Picks the right `digest` call from natural language, writes the summary in the language from config.
   - `morning-brief` - the format used by the morning job.
-- Summary format (both skills): short headline of how the day / sleep went, key numbers with comparison to baseline (for example "resting HR 52, 3 below your 30-day average"), what stood out, one or two practical takeaways. Plain and direct, no fluff. Keep the morning brief readable in under a minute.
+- Summary format (both skills): a `Last sync: ...` line taken from the digest's freshness block (always shown, never invented), short headline of how the day / sleep went, key numbers with comparison to baseline (for example "resting HR 52, 3 below your 30-day average"), what stood out, one or two practical takeaways. Plain and direct, no fluff. Keep the morning brief readable in under a minute.
 - Language: from `config.toml` (`language = "he"` or `"en"`). Hebrew must render correctly in the markdown report and in the notification.
 
 ## Morning automation
 
 - The scheduled job runs `python -m garmin_brief morning`.
 - That command calls Claude headless: `claude -p` with the `morning-brief` skill, passing the digest, with the narrowest possible allowed tools (read the digest, write the report, nothing else). No network tools, no shell beyond what is needed.
-- Output: `reports/YYYY-MM-DD.md` plus a native notification with the headline and a way to open the full report.
+- Output: `reports/YYYY-MM-DD.md` (including the last sync line) plus a native notification with the headline and a way to open the full report. If the last sync is stale (see Data freshness), the notification also says "Open Garmin Connect on your phone to sync" (Hebrew when `language = "he"`).
   - macOS: launchd LaunchAgent (`StartCalendarInterval`, so a missed run fires on wake). Notification via `osascript` or `terminal-notifier` if installed.
   - Windows: Task Scheduler via `schtasks` (with "run as soon as possible after a missed start"). Notification via a PowerShell toast, no paid dependencies.
 - If Garmin has not synced last night's sleep yet, retry a few times with a delay, then send the brief with what exists and say sleep data was not synced.
 - If tokens expired, the notification says "Garmin login expired, run: python -m garmin_brief login".
 - Log every run to `logs/` (gitignored), with no health data in logs beyond dates and status.
 - In a normal Claude Code session, "show me this morning's brief" reads the latest report.
+
+## Data freshness
+
+Code cannot force the band or the Garmin Connect phone app to sync, so we measure freshness and tell the user when to act.
+
+- The adapter reads the device's last upload time from Garmin (`get_device_last_used` -> `lastUsedDeviceUploadTime`, epoch ms). It is the last upload of any of the user's devices. If Garmin does not report it, freshness is "unknown" (shown as such, never treated as stale, never a crash).
+- `fetch` and `sync-status` evaluate it and store the result in `data/sync_status.json`; `digest` includes a `freshness` block (`last_sync_local`, `age_hours`, `stale`, `known`) so every summary can show it.
+- Every on-demand summary and every morning brief shows a line such as `Last sync: 2026-03-20 08:15 (4 min ago)` in the configured language and timezone.
+- Stale means older than `[freshness] stale_after_hours` in `config.toml` (default 3). When stale, the morning notification adds: "Open Garmin Connect on your phone to sync". The morning job's sleep retry loop (see above) remains the way to wait for a sync that is in progress.
+- Tests cover: exactly at threshold (not stale), just over (stale), unknown sync, local-timezone display, future timestamps.
 
 ## Quality
 

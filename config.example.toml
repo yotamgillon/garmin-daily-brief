@@ -13,3 +13,6 @@ sleep_retry_minutes = 20        # wait between retries
 [fetch]
 delay_seconds = 1.0             # pause between Garmin API calls
 max_retries = 3                 # retries with exponential backoff
+
+[freshness]
+stale_after_hours = 3          # warn if the last device sync to Garmin is older than this

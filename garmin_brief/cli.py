@@ -6,6 +6,7 @@ import argparse
 import sys
 from datetime import date
 
+from garmin_brief import freshness
 from garmin_brief import garmin_client as gcl
 from garmin_brief.config import ConfigError, load_config
 from garmin_brief.fetch import date_range, fetch_days
@@ -37,6 +38,8 @@ def build_parser() -> argparse.ArgumentParser:
     fetch.add_argument("--from", dest="start", type=_parse_date, help="range start")
     fetch.add_argument("--to", dest="end", type=_parse_date, help="range end")
     fetch.add_argument("--force", action="store_true", help="refetch cached days")
+
+    sub.add_parser("sync-status", help="Show when the band last synced to Garmin Connect")
     return parser
 
 
@@ -62,6 +65,23 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     session = gcl.GarminSession.from_tokens()
     fetched, skipped = fetch_days(session, days, cfg, force=args.force)
     print(f"done: {fetched} fetched, {skipped} already cached")
+    _report_freshness(session, cfg)
+    return EXIT_OK
+
+
+def _report_freshness(session: gcl.GarminSession, cfg) -> freshness.Freshness:
+    fresh = freshness.evaluate(session.last_sync(), cfg)
+    freshness.save(fresh)
+    print(fresh.line(cfg.language))
+    hint = fresh.notification_hint(cfg.language)
+    if hint:
+        print(f"Data may be stale: {hint}.")
+    return fresh
+
+
+def cmd_sync_status() -> int:
+    cfg = load_config()
+    _report_freshness(gcl.GarminSession.from_tokens(), cfg)
     return EXIT_OK
 
 
@@ -72,6 +92,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_login()
         if args.command == "fetch":
             return cmd_fetch(args)
+        if args.command == "sync-status":
+            return cmd_sync_status()
     except gcl.LoginRequired as exc:
         print(f"{exc}\n{LOGIN_HINT}", file=sys.stderr)
         return EXIT_LOGIN_NEEDED
