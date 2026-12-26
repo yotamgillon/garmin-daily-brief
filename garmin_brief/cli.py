@@ -13,7 +13,7 @@ from garmin_brief.config import ConfigError, load_config
 from garmin_brief.backfill import DEFAULT_DAYS, backfill
 from garmin_brief.digest import build_digest
 from garmin_brief.fetch import date_range, fetch_days, period_days_to_fetch
-from garmin_brief.periods import PeriodError, parse_day, parse_month, parse_range, parse_week
+from garmin_brief.periods import PeriodError, parse_day, parse_last, parse_month, parse_range, parse_week, resolve_keyword
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -45,9 +45,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     digest = sub.add_parser("digest", help="Compact JSON digest for an LLM to read")
     group = digest.add_mutually_exclusive_group(required=True)
-    group.add_argument("--day", metavar="YYYY-MM-DD")
-    group.add_argument("--week", metavar="YYYY-Www")
-    group.add_argument("--month", metavar="YYYY-MM")
+    group.add_argument("--day", metavar="YYYY-MM-DD|today|yesterday")
+    group.add_argument("--week", metavar="YYYY-Www|this|last")
+    group.add_argument("--month", metavar="YYYY-MM|this|last")
+    group.add_argument("--last", type=int, metavar="N", help="the last N complete days, ending yesterday")
     group.add_argument("--from", dest="start", metavar="YYYY-MM-DD", help="range start (needs --to)")
     digest.add_argument("--to", dest="end", metavar="YYYY-MM-DD", help="range end")
     digest.add_argument("--no-fetch", action="store_true", help="use cached data only (no Garmin access)")
@@ -98,19 +99,21 @@ def _report_freshness(session: gcl.GarminSession, cfg, out=None) -> freshness.Fr
 
 
 def cmd_digest(args: argparse.Namespace) -> int:
+    cfg = load_config()
     if args.day:
-        period = parse_day(args.day)
+        period = parse_day(resolve_keyword("day", args.day, cfg))
     elif args.week:
-        period = parse_week(args.week)
+        period = parse_week(resolve_keyword("week", args.week, cfg))
     elif args.month:
-        period = parse_month(args.month)
+        period = parse_month(resolve_keyword("month", args.month, cfg))
+    elif args.last is not None:
+        period = parse_last(args.last, cfg)
     else:
         if not args.end:
             print("--from needs --to.", file=sys.stderr)
             return EXIT_ERROR
         period = parse_range(args.start, args.end)
 
-    cfg = load_config()
     today = cfg.today()
     fresh = None
     if not args.no_fetch:
@@ -136,7 +139,7 @@ def cmd_backfill(args: argparse.Namespace) -> int:
         return EXIT_ERROR
     cfg = load_config()
     session = gcl.GarminSession.from_tokens()
-    res = backfill(session, cfg, days=args.days)
+    res = backfill(session, cfg, days=args.days, log=lambda m: print(m, flush=True))
     print(f"done: {res.fetched} fetched, {res.from_cache} already cached, {res.empty_days} without device data")
     _report_freshness(session, cfg)
     return EXIT_OK

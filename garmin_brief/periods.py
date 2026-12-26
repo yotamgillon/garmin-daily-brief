@@ -73,3 +73,29 @@ def _iso_date(value: str) -> date:
         return date.fromisoformat(value)
     except ValueError as exc:
         raise PeriodError(f"invalid date {value!r}, expected YYYY-MM-DD") from exc
+
+
+def resolve_keyword(kind: str, value: str, cfg: Config, now: datetime | None = None) -> str:
+    """Turn today/yesterday, this/last week, this/last month into concrete values
+    (local time). Any other value is returned unchanged for the normal parser."""
+    today = today_local(cfg, now)
+    word = value.strip().lower()
+    if kind == "day" and word in ("today", "yesterday"):
+        return (today - timedelta(days=1 if word == "yesterday" else 0)).isoformat()
+    if kind == "week" and word in ("this", "last"):
+        iso = (today - timedelta(days=7 if word == "last" else 0)).isocalendar()
+        return f"{iso.year}-W{iso.week:02d}"
+    if kind == "month" and word in ("this", "last"):
+        first = today.replace(day=1)
+        target = first if word == "this" else (first - timedelta(days=1))
+        return f"{target.year:04d}-{target.month:02d}"
+    return value
+
+
+def parse_last(n: int, cfg: Config, now: datetime | None = None) -> Period:
+    """The last N complete days, ending yesterday."""
+    if n < 1:
+        raise PeriodError("--last needs at least 1 day")
+    end = yesterday_local(cfg, now)
+    start = end - timedelta(days=n - 1)
+    return Period("range", f"last {n} days", start, end)

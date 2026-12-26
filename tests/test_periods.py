@@ -71,3 +71,34 @@ def test_dst_switch_day_yesterday():
     assert today_local(CFG, datetime(2026, 3, 26, 21, 30, tzinfo=timezone.utc)) == date(2026, 3, 26)
     # 21:30 UTC Mar 27 = 00:30 Mar 28 local (+3)
     assert today_local(CFG, datetime(2026, 3, 27, 21, 30, tzinfo=timezone.utc)) == date(2026, 3, 28)
+
+
+from garmin_brief.periods import parse_last, resolve_keyword  # noqa: E402
+
+# 2026-03-11 00:30 in Jerusalem (a Wednesday), which is still Mar 10 in UTC
+LATE = datetime(2026, 3, 10, 22, 30, tzinfo=timezone.utc)
+
+
+def test_keywords_use_local_date():
+    assert resolve_keyword("day", "today", CFG, LATE) == "2026-03-11"
+    assert resolve_keyword("day", "yesterday", CFG, LATE) == "2026-03-10"
+    assert resolve_keyword("day", "2026-01-05", CFG, LATE) == "2026-01-05"  # passthrough
+
+
+def test_week_keywords_cross_year_boundary():
+    jan = datetime(2026, 1, 2, 9, 0, tzinfo=timezone.utc)  # Friday of ISO week 2026-W01
+    assert resolve_keyword("week", "this", CFG, jan) == "2026-W01"
+    assert resolve_keyword("week", "last", CFG, jan) == "2025-W52"
+
+
+def test_month_keywords_cross_year_boundary():
+    jan = datetime(2026, 1, 15, 9, 0, tzinfo=timezone.utc)
+    assert resolve_keyword("month", "this", CFG, jan) == "2026-01"
+    assert resolve_keyword("month", "last", CFG, jan) == "2025-12"
+
+
+def test_last_n_days_ends_yesterday_local():
+    p = parse_last(7, CFG, LATE)
+    assert (p.start, p.end) == (date(2026, 3, 4), date(2026, 3, 10))
+    with pytest.raises(PeriodError):
+        parse_last(0, CFG, LATE)
