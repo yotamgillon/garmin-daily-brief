@@ -18,6 +18,7 @@ from garmin_brief.periods import Period, days_in
 
 DISCLAIMER = "Informational only, not medical advice."
 BASELINE_WINDOWS = (7, 30)
+MIN_BASELINE_DAYS = 7  # below this a baseline is "still forming" and is labelled
 # Metrics that are incomplete while the day is still in progress.
 PARTIAL_SENSITIVE = {
     "steps", "active_kcal", "intensity_min_total", "stress_avg", "stress_high_min",
@@ -79,7 +80,7 @@ def _baseline(start: date, window: int, cfg: Config, raw_dir: Path, today: date)
         if raw:
             days.append(normalize_day(raw, cfg.tz))
     series = _series(days, today)
-    return {
+    result = {
         "window": [b_start.isoformat(), b_end.isoformat()],
         "days_with_data": len(days),
         "metrics": {
@@ -87,6 +88,9 @@ def _baseline(start: date, window: int, cfg: Config, raw_dir: Path, today: date)
             for name, pts in series.items()
         },
     }
+    if len(days) < MIN_BASELINE_DAYS:
+        result["note"] = f"baseline: {len(days)} days"
+    return result
 
 
 def build_digest(
@@ -131,6 +135,10 @@ def build_digest(
             if b:
                 entry[f"baseline_{key}"] = b["avg"]
                 entry[f"delta_vs_{key}"] = round(stat["avg"] - b["avg"], 2)
+                if b["n"] < MIN_BASELINE_DAYS:
+                    entry[f"baseline_{key}_note"] = f"baseline: {b['n']} days"
+            elif base.get("note"):
+                entry[f"baseline_{key}_note"] = base["note"]
         comparison[name] = entry
 
     unavailable = [d["date"] for d in days if not d.get("available", True)]

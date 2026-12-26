@@ -107,3 +107,11 @@ def fetch_days(
         fetched += 1
         log(f"fetched {day.isoformat()}")
     return fetched, skipped
+
+
+def period_days_to_fetch(start: date, end: date, today: date, cfg: Config, raw_dir: Path = RAW_DIR) -> list[date]:
+    """Days of the requested period (never beyond today) that are not final in the cache.
+    Baseline history is deliberately NOT included: that is `backfill`'s job."""
+    if start > today:
+        return []
+    return [d for d in date_range(start, min(end, today)) if not is_cached_final(d, cfg, raw_dir)]

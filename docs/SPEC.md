@@ -30,9 +30,10 @@ Start in plan mode. Read this whole spec, ask me any questions you have, then sh
 - `login` - interactive Garmin login with MFA, saves tokens.
 - `sync-status` - show when the band last synced to Garmin Connect and whether that is stale (see Data freshness).
 - `fetch --date YYYY-MM-DD` and `fetch --from YYYY-MM-DD --to YYYY-MM-DD` - pull raw data and cache it as `data/raw/YYYY-MM-DD.json`. Skip days already cached unless `--force`. Today is never treated as final. Be gentle with Garmin (small delay between calls, retries with backoff).
-- `digest --day YYYY-MM-DD | --week YYYY-Www | --month YYYY-MM | --from ... --to ...` - outputs a compact JSON digest built for an LLM to read: per-day key metrics, period averages, min/max, and comparison to the user's 7-day and 30-day baselines. Auto-fetches missing days first.
+- `digest --day YYYY-MM-DD | --week YYYY-Www | --month YYYY-MM | --from ... --to ...` - outputs a compact JSON digest built for an LLM to read: per-day key metrics, period averages, min/max, and comparison to the user's 7-day and 30-day baselines. Auto-fetches only the missing days of the requested period (never a big history download); baselines are computed from whatever is already cached. When a baseline covers fewer than 7 days, the digest labels it `baseline: N days` (window level and per metric) so it is clear it is still forming; summaries must repeat that label next to any comparison that uses it.
+- `backfill [--days N]` - one-off history download to form baselines. Default 30 days back from yesterday, newest first, prints progress (`[3/30] 2026-03-08 fetched`), reuses cached final days, and stops early after 3 consecutive days with no device data (history starts there). `setup` runs it once; `digest` never does.
 - `morning` - fetches yesterday + last night, builds the digest, runs the headless Claude summary, saves the report, sends the notification.
-- `setup` - interactive wizard: creates `config.toml` from `config.example.toml`, asks language, morning time, timezone, name, sleep goal, then installs the scheduled job for the current OS.
+- `setup` - interactive wizard: creates `config.toml` from `config.example.toml`, asks language, morning time, timezone, name, sleep goal, runs `backfill` once (so baselines exist from day one), then installs the scheduled job for the current OS.
 - `schedule install | remove | status` - manage the morning job separately.
 - `doctor` - checks Python version, tokens valid, config present, scheduler installed, `claude` CLI on PATH, notification works. Prints what to fix.
 

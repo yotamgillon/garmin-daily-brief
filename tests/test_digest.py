@@ -170,3 +170,28 @@ def test_digest_is_json_serializable_and_has_no_none(tmp_path, cfg, now):
     d = run(tmp_path, cfg, now, parse_day("2026-03-11"))
     text = json.dumps(d, ensure_ascii=False)
     assert "null" not in text
+
+
+def test_forming_baseline_is_labelled_with_day_count(tmp_path, cfg, now):
+    write_days(tmp_path, [make_day(date(2026, 3, 8), totalSteps=2000), make_day(date(2026, 3, 9), totalSteps=4000),
+                          make_day(date(2026, 3, 10), totalSteps=9000)])
+    d = run(tmp_path, cfg, now, parse_day("2026-03-10"))
+    assert d["baselines"]["7d"]["note"] == "baseline: 2 days"
+    assert d["baselines"]["30d"]["note"] == "baseline: 2 days"
+    assert d["comparison"]["steps"]["baseline_7d_note"] == "baseline: 2 days"
+
+
+def test_empty_baseline_is_labelled_zero_days(tmp_path, cfg, now):
+    write_days(tmp_path, [make_day(date(2026, 3, 10))])
+    d = run(tmp_path, cfg, now, parse_day("2026-03-10"))
+    assert d["baselines"]["7d"]["note"] == "baseline: 0 days"
+    assert d["comparison"]["steps"]["baseline_30d_note"] == "baseline: 0 days"
+    assert "delta_vs_7d" not in d["comparison"]["steps"]
+
+
+def test_full_week_baseline_has_no_note(tmp_path, cfg, now):
+    write_days(tmp_path, [make_day(date(2026, 3, 3) + timedelta(days=i)) for i in range(8)])
+    d = run(tmp_path, cfg, now, parse_day("2026-03-10"))
+    assert "note" not in d["baselines"]["7d"]
+    assert "baseline_7d_note" not in d["comparison"]["steps"]
+    assert d["baselines"]["30d"]["days_with_data"] == 7 and "note" not in d["baselines"]["30d"]

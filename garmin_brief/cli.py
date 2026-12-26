@@ -5,14 +5,15 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date, timedelta
+from datetime import date
 
 from garmin_brief import freshness
 from garmin_brief import garmin_client as gcl
 from garmin_brief.config import ConfigError, load_config
-from garmin_brief.digest import BASELINE_WINDOWS, build_digest
-from garmin_brief.fetch import date_range, fetch_days, is_cached_final
-from garmin_brief.periods import PeriodError, days_in, parse_day, parse_month, parse_range, parse_week
+from garmin_brief.backfill import DEFAULT_DAYS, backfill
+from garmin_brief.digest import build_digest
+from garmin_brief.fetch import date_range, fetch_days, period_days_to_fetch
+from garmin_brief.periods import PeriodError, parse_day, parse_month, parse_range, parse_week
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -51,6 +52,9 @@ def build_parser() -> argparse.ArgumentParser:
     digest.add_argument("--to", dest="end", metavar="YYYY-MM-DD", help="range end")
     digest.add_argument("--no-fetch", action="store_true", help="use cached data only (no Garmin access)")
     digest.add_argument("--pretty", action="store_true", help="indented JSON")
+
+    bf = sub.add_parser("backfill", help="Download recent history once, to form baselines")
+    bf.add_argument("--days", type=int, default=DEFAULT_DAYS, help=f"days back from yesterday (default {DEFAULT_DAYS})")
 
     sub.add_parser("sync-status", help="Show when the band last synced to Garmin Connect")
     return parser
@@ -110,13 +114,12 @@ def cmd_digest(args: argparse.Namespace) -> int:
     today = cfg.today()
     fresh = None
     if not args.no_fetch:
-        # period days plus the longest baseline window, never beyond today
-        wanted = [d for d in days_in(period.start - timedelta(days=max(BASELINE_WINDOWS)), min(period.end, today))]
-        if any(not is_cached_final(d, cfg) for d in wanted):
+        # Only the requested period. Baselines use whatever is cached; history is `backfill`'s job.
+        missing = period_days_to_fetch(period.start, period.end, today, cfg)
+        if missing:
             session = gcl.GarminSession.from_tokens()
-            missing = [d for d in wanted if not is_cached_final(d, cfg)]
-            print(f"fetching {len(missing)} day(s) from Garmin (first run can take a few minutes)...", file=sys.stderr)
-            fetch_days(session, wanted, cfg, log=lambda m: print(m, file=sys.stderr))
+            print(f"fetching {len(missing)} day(s) from Garmin...", file=sys.stderr)
+            fetch_days(session, missing, cfg, log=lambda m: print(m, file=sys.stderr))
             fresh = _report_freshness(session, cfg, out=sys.stderr)
     if fresh is None:
         fresh = freshness.load(cfg)
@@ -124,6 +127,18 @@ def cmd_digest(args: argparse.Namespace) -> int:
     digest = build_digest(period, cfg, fresh)
     sys.stdout.reconfigure(encoding="utf-8")
     print(json.dumps(digest, ensure_ascii=False, indent=2 if args.pretty else None, separators=None if args.pretty else (",", ":")))
+    return EXIT_OK
+
+
+def cmd_backfill(args: argparse.Namespace) -> int:
+    if args.days < 1:
+        print("--days must be at least 1.", file=sys.stderr)
+        return EXIT_ERROR
+    cfg = load_config()
+    session = gcl.GarminSession.from_tokens()
+    res = backfill(session, cfg, days=args.days)
+    print(f"done: {res.fetched} fetched, {res.from_cache} already cached, {res.empty_days} without device data")
+    _report_freshness(session, cfg)
     return EXIT_OK
 
 
@@ -140,6 +155,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_login()
         if args.command == "fetch":
             return cmd_fetch(args)
+        if args.command == "backfill":
+            return cmd_backfill(args)
         if args.command == "digest":
             return cmd_digest(args)
         if args.command == "sync-status":

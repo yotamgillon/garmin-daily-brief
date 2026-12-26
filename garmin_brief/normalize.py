@@ -241,3 +241,13 @@ def flat_metrics(day: dict) -> dict[str, float | int | None]:
         "activity_count": len(acts) if day.get("activities") is not None else None,
         "activity_min": round(sum(a.get("duration_min") or 0 for a in acts), 1) if day.get("activities") is not None else None,
     }
+
+
+def has_device_data(day: dict) -> bool:
+    """True if the device reported anything for this normalized day.
+    Used to detect where a user's history begins (before the device existed
+    or was worn). Steps of 0 alone do not count."""
+    return bool(
+        day.get("sleep") or day.get("resting_hr") or day.get("stress") or day.get("body_battery")
+        or (day.get("steps") or 0) > 0
+    )
