@@ -195,3 +195,15 @@ def test_full_week_baseline_has_no_note(tmp_path, cfg, now):
     assert "note" not in d["baselines"]["7d"]
     assert "baseline_7d_note" not in d["comparison"]["steps"]
     assert d["baselines"]["30d"]["days_with_data"] == 7 and "note" not in d["baselines"]["30d"]
+
+
+def test_days_without_device_data_do_not_pollute_baselines_or_stats(tmp_path, cfg, now):
+    empty = {"date": "2026-03-09", "fetched_at": "2026-03-10T08:00:00+02:00", "errors": {},
+             "sections": {"stats": {"totalSteps": 0}, "activities": []}}
+    write_days(tmp_path, [empty, make_day(date(2026, 3, 10), totalSteps=5000)])
+    d = run(tmp_path, cfg, now, parse_day("2026-03-10"))
+    assert d["baselines"]["7d"]["days_with_data"] == 0           # the empty day is not a baseline day
+    assert d["baselines"]["7d"]["note"] == "baseline: 0 days"
+    assert "activity_count" not in d["baselines"]["7d"]["metrics"]
+    d2 = run(tmp_path, cfg, now, parse_range("2026-03-09", "2026-03-10"))
+    assert d2["summary"]["activity_count"]["n"] == 1             # empty day not counted as "0 activities"

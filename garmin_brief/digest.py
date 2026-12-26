@@ -13,7 +13,7 @@ from typing import Any
 
 from garmin_brief.config import RAW_DIR, Config
 from garmin_brief.freshness import Freshness
-from garmin_brief.normalize import flat_metrics, normalize_day
+from garmin_brief.normalize import flat_metrics, has_device_data, normalize_day
 from garmin_brief.periods import Period, days_in
 
 DISCLAIMER = "Informational only, not medical advice."
@@ -46,8 +46,8 @@ def _prune(obj: Any) -> Any:
 def _series(days: list[dict], today: date) -> dict[str, list[tuple[str, float]]]:
     out: dict[str, list[tuple[str, float]]] = {}
     for day in days:
-        if not day.get("available", True):
-            continue
+        if not day.get("available", True) or not has_device_data(day):
+            continue  # nothing cached, or the device reported nothing (e.g. before the band existed)
         partial = date.fromisoformat(day["date"]) >= today
         for name, value in flat_metrics(day).items():
             if value is None or (partial and name in PARTIAL_SENSITIVE):
@@ -78,7 +78,9 @@ def _baseline(start: date, window: int, cfg: Config, raw_dir: Path, today: date)
     for d in days_in(b_start, b_end):
         raw = load_raw(d, raw_dir)
         if raw:
-            days.append(normalize_day(raw, cfg.tz))
+            day = normalize_day(raw, cfg.tz)
+            if has_device_data(day):
+                days.append(day)
     series = _series(days, today)
     result = {
         "window": [b_start.isoformat(), b_end.isoformat()],
