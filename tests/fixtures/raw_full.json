@@ -1,0 +1,133 @@
+{
+ "date": "2026-03-10",
+ "fetched_at": "2026-03-11T08:00:00+02:00",
+ "errors": {},
+ "sections": {
+  "stats": {
+   "calendarDate": "2026-03-10",
+   "totalSteps": 8000,
+   "activeKilocalories": 400.0,
+   "moderateIntensityMinutes": 20,
+   "vigorousIntensityMinutes": 5,
+   "restingHeartRate": 55,
+   "minHeartRate": 48,
+   "maxHeartRate": 140,
+   "averageStressLevel": 30,
+   "maxStressLevel": 90,
+   "restStressDuration": 28800,
+   "lowStressDuration": 18000,
+   "mediumStressDuration": 6000,
+   "highStressDuration": 1200,
+   "bodyBatteryChargedValue": 60,
+   "bodyBatteryDrainedValue": 55,
+   "bodyBatteryHighestValue": 85,
+   "bodyBatteryLowestValue": 25,
+   "bodyBatteryAtWakeTime": 80
+  },
+  "sleep": {
+   "dailySleepDTO": {
+    "calendarDate": "2026-03-10",
+    "sleepTimeSeconds": 25200,
+    "deepSleepSeconds": 4500,
+    "lightSleepSeconds": 14400,
+    "remSleepSeconds": 6300,
+    "awakeSleepSeconds": 1800,
+    "sleepStartTimestampGMT": 1773090600000,
+    "sleepEndTimestampGMT": 1773117000000,
+    "avgHeartRate": 52.0,
+    "avgSleepStress": 18.0,
+    "averageSpO2Value": 95.0,
+    "averageRespirationValue": 14.0,
+    "sleepScores": {
+     "overall": {
+      "value": 82,
+      "qualifierKey": "GOOD"
+     }
+    }
+   }
+  },
+  "hrv": {
+   "hrvSummary": {
+    "calendarDate": "2026-03-10",
+    "weeklyAvg": 50,
+    "lastNightAvg": 48,
+    "status": "BALANCED"
+   }
+  },
+  "resting_hr": {
+   "allMetrics": {
+    "metricsMap": {
+     "WELLNESS_RESTING_HEART_RATE": [
+      {
+       "value": 55.0,
+       "calendarDate": "2026-03-10"
+      }
+     ]
+    }
+   }
+  },
+  "body_battery": [
+   {
+    "date": "2026-03-10",
+    "charged": 60,
+    "drained": 55,
+    "bodyBatteryValuesArray": [
+     [
+      1773117600000,
+      78
+     ],
+     [
+      1773136800000,
+      60
+     ]
+    ]
+   }
+  ],
+  "stress": {
+   "avgStressLevel": 30
+  },
+  "respiration": {
+   "avgWakingRespirationValue": 15.0,
+   "avgSleepRespirationValue": 14.0
+  },
+  "spo2": {
+   "averageSpO2": 95.0,
+   "lowestSpO2": 90
+  },
+  "intensity_minutes": {
+   "moderateMinutes": 20,
+   "vigorousMinutes": 5
+  },
+  "training_readiness": [
+   {
+    "timestamp": "2026-03-10T00:30:00.0",
+    "score": 60,
+    "level": "MODERATE"
+   },
+   {
+    "timestamp": "2026-03-10T05:00:00.0",
+    "score": 72,
+    "level": "HIGH"
+   },
+   {
+    "timestamp": "2026-03-10T15:00:00.0",
+    "score": 65,
+    "level": "MODERATE"
+   }
+  ],
+  "activities": [
+   {
+    "activityType": {
+     "typeKey": "running"
+    },
+    "startTimeLocal": "2026-03-10 17:30:00",
+    "duration": 2400.0,
+    "averageHR": 150.0,
+    "maxHR": 170.0,
+    "aerobicTrainingEffect": 3.2,
+    "anaerobicTrainingEffect": 0.5,
+    "calories": 380.0
+   }
+  ]
+ }
+}

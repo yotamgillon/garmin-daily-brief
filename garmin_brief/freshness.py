@@ -74,3 +74,13 @@ def evaluate(last_sync: datetime | None, cfg: Config, now: datetime | None = Non
 def save(fresh: Freshness, path: Path = SYNC_STATUS_PATH) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(fresh.to_dict(), ensure_ascii=False), encoding="utf-8")
+
+
+def load(cfg: Config, path: Path = SYNC_STATUS_PATH, now: datetime | None = None) -> Freshness:
+    """Re-evaluate the last saved sync against the current time. Unknown if never saved."""
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        last = datetime.fromisoformat(saved["last_sync_local"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return evaluate(None, cfg)
+    return evaluate(last, cfg, now)

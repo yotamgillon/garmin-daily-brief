@@ -1,0 +1,53 @@
+{
+ "date": "2026-03-11",
+ "fetched_at": "2026-03-12T08:00:00+02:00",
+ "errors": {
+  "spo2": "GarminError: boom",
+  "hrv": "GarminError: 404"
+ },
+ "sections": {
+  "stats": {
+   "calendarDate": "2026-03-11",
+   "totalSteps": 4000,
+   "averageStressLevel": -1,
+   "restStressDuration": -1,
+   "restingHeartRate": null
+  },
+  "sleep": {
+   "dailySleepDTO": {
+    "calendarDate": "2026-03-11",
+    "sleepTimeSeconds": null
+   }
+  },
+  "resting_hr": {
+   "allMetrics": {
+    "metricsMap": {
+     "WELLNESS_RESTING_HEART_RATE": [
+      {
+       "value": 58.0
+      }
+     ]
+    }
+   }
+  },
+  "body_battery": [
+   {
+    "date": "2026-03-11",
+    "charged": null,
+    "drained": null,
+    "bodyBatteryValuesArray": [
+     [
+      1,
+      10
+     ],
+     [
+      2,
+      null
+     ]
+    ]
+   }
+  ],
+  "training_readiness": [],
+  "activities": []
+ }
+}
