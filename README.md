@@ -145,3 +145,7 @@ uv run pytest        # fake fixtures only, no network, no real data
 ```
 
 Python 3.11+, type hints, small modules. `garmin_brief/platform/` holds the per-OS code (notifications, scheduler); everything else is OS-neutral.
+
+## License
+
+[MIT](LICENSE). Not affiliated with Garmin or Anthropic.
