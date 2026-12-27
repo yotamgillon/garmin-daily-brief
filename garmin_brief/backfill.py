@@ -68,3 +68,11 @@ def backfill(
             log(f"stopping early: {streak} days in a row with no device data, history starts after this.")
             break
     return BackfillResult(fetched, cached, empty_total, stopped, oldest_with_data)
+
+
+MIN_HISTORY_FILES = 7
+
+
+def has_history(raw_dir: Path = RAW_DIR) -> bool:
+    """True if enough days are cached that a backfill has evidently been done already."""
+    return raw_dir.exists() and sum(1 for _ in raw_dir.glob("*.json")) >= MIN_HISTORY_FILES

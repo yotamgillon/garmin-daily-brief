@@ -1,5 +1,7 @@
-"""macOS notifications. terminal-notifier (click opens the report) if installed,
-otherwise osascript (shows the text, cannot open anything on click)."""
+"""macOS notifications. Default: osascript (shows the text and the report path; a click
+cannot open anything). Optional: terminal-notifier (click opens the report), enabled with
+`[notifications] macos_notifier = "terminal-notifier"`. It needs its own macOS notification
+permission; when that is missing we fall back to osascript."""
 
 from __future__ import annotations
 
@@ -31,10 +33,11 @@ def _osascript_command(note: Notification) -> list[str]:
     return [*OSASCRIPT, note.title, message]
 
 
-def build_command(note: Notification) -> list[str]:
-    """Preferred command. Text is passed as arguments, never spliced into script code,
-    so quotes and Hebrew need no escaping."""
-    notifier = shutil.which("terminal-notifier")
+def build_command(note: Notification, use_terminal_notifier: bool = False) -> list[str]:
+    """osascript by default. terminal-notifier only when explicitly enabled and installed.
+    Text is passed as arguments, never spliced into script code, so quotes and Hebrew
+    need no escaping."""
+    notifier = shutil.which("terminal-notifier") if use_terminal_notifier else None
     return _terminal_notifier_command(note, notifier) if notifier else _osascript_command(note)
 
 
@@ -45,10 +48,11 @@ def _run(cmd: list[str]) -> None:
         raise NotifyError(f"{Path(cmd[0]).name} exited {proc.returncode}: {detail[0] if detail else 'no output'}")
 
 
-def send(note: Notification) -> str:
-    """Try terminal-notifier (click opens the report); if it is missing or macOS has not
-    allowed it, fall back to osascript. Returns the method that worked."""
-    notifier = shutil.which("terminal-notifier")
+def send(note: Notification, use_terminal_notifier: bool = False) -> str:
+    """Show the notification with osascript. If the user opted in to terminal-notifier
+    (click opens the report) and it fails, e.g. macOS has not allowed it, fall back to
+    osascript. Returns the method that worked."""
+    notifier = shutil.which("terminal-notifier") if use_terminal_notifier else None
     failure = ""
     if notifier:
         try:

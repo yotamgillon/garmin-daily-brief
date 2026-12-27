@@ -66,6 +66,17 @@ def build_parser() -> argparse.ArgumentParser:
     sch = sub.add_parser("schedule", help="Manage the daily morning job")
     sch.add_argument("action", choices=["install", "remove", "status"])
 
+    su = sub.add_parser("setup", help="Create config.toml, download history once, install the morning job")
+    su.add_argument("--reconfigure", action="store_true", help="ask the questions again even if config.toml exists")
+    su.add_argument("--name"); su.add_argument("--language"); su.add_argument("--timezone")
+    su.add_argument("--time", help="morning brief time HH:MM"); su.add_argument("--sleep-goal")
+    su.add_argument("--yes", action="store_true", help="accept the defaults for yes/no questions")
+    su.add_argument("--no-schedule", action="store_true", help="do not install the scheduled job")
+    su.add_argument("--no-backfill", action="store_true", help="do not download history")
+
+    doc = sub.add_parser("doctor", help="Check that everything works and say what to fix")
+    doc.add_argument("--no-notify", action="store_true", help="do not send a test notification")
+
     sub.add_parser("sync-status", help="Show when the band last synced to Garmin Connect")
     return parser
 
@@ -73,6 +84,12 @@ def build_parser() -> argparse.ArgumentParser:
 def cmd_login() -> int:
     gcl.interactive_login()
     print("Login OK. Tokens saved to ~/.garminconnect (your password was not stored).")
+    from garmin_brief.backfill import has_history
+
+    if sys.stdin.isatty() and not has_history() and _yes("Download the last 30 days of history now, for baselines? (takes a few minutes)", False):
+        cfg = load_config()
+        res = backfill(gcl.GarminSession.from_tokens(), cfg, log=lambda m: print(m, flush=True))
+        print(f"History ready: {res.fetched} fetched, {res.from_cache} cached.")
     return EXIT_OK
 
 
@@ -176,7 +193,7 @@ def cmd_morning(args: argparse.Namespace) -> int:
         raise
     result = run_morning(
         cfg, session, now=now,
-        notify=None if args.no_notify else notify,
+        notify=None if args.no_notify else (lambda n: notify(n, cfg.macos_notifier)),
         retries_allowed=0 if args.no_retry else None,
     )
     if result.report_path:
@@ -206,6 +223,61 @@ def cmd_schedule(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _yes(prompt: str, assume_yes: bool) -> bool:
+    if assume_yes:
+        return True
+    try:
+        return input(f"{prompt} [Y/n]: ").strip().lower() in ("", "y", "yes")
+    except EOFError:
+        return False
+
+
+def cmd_setup(args: argparse.Namespace) -> int:
+    from garmin_brief import setup_wizard as sw
+    from garmin_brief.backfill import has_history
+    from garmin_brief.config import CONFIG_PATH
+    from garmin_brief.platform import install_schedule
+    from garmin_brief.schedule import make_job_spec
+
+    if CONFIG_PATH.exists() and not args.reconfigure:
+        print(f"Keeping existing {CONFIG_PATH.name} (use --reconfigure to change it).")
+    else:
+        preset = {"name": args.name, "language": args.language, "timezone": args.timezone, "time": args.time, "sleep_goal": args.sleep_goal}
+        try:
+            answers = sw.collect_answers(lambda prompt, default: input(prompt), preset)
+        except EOFError:
+            print("Setup needs an interactive terminal (or pass --language/--timezone/--time/--sleep-goal).", file=sys.stderr)
+            return EXIT_ERROR
+        sw.write_config(answers)
+        print(f"Wrote {CONFIG_PATH.name}.")
+    cfg = load_config()
+
+    tokens = (gcl.TOKEN_DIR / "garmin_tokens.json").exists()
+    if not tokens:
+        print("\nNot logged in to Garmin yet. Run this yourself in your terminal (it offers to download your history):\n  python -m garmin_brief login")
+    elif not args.no_backfill and not has_history():
+        if _yes("Download the last 30 days of history now, for baselines? (takes a few minutes)", args.yes):
+            try:
+                res = backfill(gcl.GarminSession.from_tokens(), cfg, log=lambda m: print(m, flush=True))
+                print(f"History ready: {res.fetched} fetched, {res.from_cache} cached.")
+            except gcl.LoginRequired:
+                print(LOGIN_HINT)
+
+    if not args.no_schedule and _yes(f"Install the daily morning brief at {cfg.morning_time}?", args.yes):
+        spec = make_job_spec(cfg)
+        print(f"Installed: {install_schedule(spec)}")
+    print("\nNext: python -m garmin_brief doctor")
+    return EXIT_OK
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    from garmin_brief.doctor import exit_code, format_report, run_doctor
+
+    checks = run_doctor(send_notification=not args.no_notify)
+    print(format_report(checks))
+    return exit_code(checks)
+
+
 def cmd_sync_status() -> int:
     cfg = load_config()
     _report_freshness(gcl.GarminSession.from_tokens(), cfg)
@@ -219,6 +291,10 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_login()
         if args.command == "fetch":
             return cmd_fetch(args)
+        if args.command == "setup":
+            return cmd_setup(args)
+        if args.command == "doctor":
+            return cmd_doctor(args)
         if args.command == "schedule":
             return cmd_schedule(args)
         if args.command == "morning":

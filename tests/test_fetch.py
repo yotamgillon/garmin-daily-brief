@@ -105,3 +105,13 @@ def test_total_failure_raises_and_caches_nothing(tmp_path):
     with pytest.raises(RateLimited):
         fetch_day(Limited(), date(2026, 3, 1), CFG, raw_dir=tmp_path, sleep=no_sleep)
     assert list(tmp_path.glob("*.json")) == []
+
+
+def test_notifier_config_validation(tmp_path):
+    from garmin_brief.config import ConfigError, load_config
+    p = tmp_path / "c.toml"
+    p.write_text('timezone = "UTC"\n[notifications]\nmacos_notifier = "bogus"\n', encoding="utf-8")
+    with pytest.raises(ConfigError, match="macos_notifier"):
+        load_config(p)
+    p.write_text('timezone = "UTC"\n', encoding="utf-8")
+    assert load_config(p).macos_notifier == "osascript"

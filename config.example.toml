@@ -16,3 +16,6 @@ max_retries = 3                 # retries with exponential backoff
 
 [freshness]
 stale_after_hours = 3          # warn if the last device sync to Garmin is older than this
+
+[notifications]
+macos_notifier = "osascript"   # optional: "terminal-notifier" (click opens the report; needs its own macOS notification permission)

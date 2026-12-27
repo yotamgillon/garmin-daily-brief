@@ -197,9 +197,14 @@ def test_macos_osascript_passes_text_as_arguments_not_code(monkeypatch):
     assert not any('He said' in part for part in cmd[:-2])   # never spliced into the script
 
 
-def test_macos_prefers_terminal_notifier_with_click_to_open(monkeypatch, tmp_path):
+def test_macos_defaults_to_osascript_even_when_terminal_notifier_is_installed(monkeypatch, tmp_path):
     monkeypatch.setattr(macos.shutil, "which", lambda name: "/opt/homebrew/bin/terminal-notifier")
-    cmd = macos.build_command(Notification("T", "M", tmp_path / "r.md"))
+    assert macos.build_command(Notification("T", "M", tmp_path / "r.md"))[0] == "osascript"
+
+
+def test_macos_terminal_notifier_is_opt_in_with_click_to_open(monkeypatch, tmp_path):
+    monkeypatch.setattr(macos.shutil, "which", lambda name: "/opt/homebrew/bin/terminal-notifier")
+    cmd = macos.build_command(Notification("T", "M", tmp_path / "r.md"), use_terminal_notifier=True)
     assert cmd[0].endswith("terminal-notifier") and "-open" in cmd and cmd[cmd.index("-open") + 1].startswith("file://")
 
 
@@ -227,7 +232,7 @@ def test_macos_falls_back_to_osascript_when_terminal_notifier_is_not_allowed(mon
 
     monkeypatch.setattr(macos.shutil, "which", lambda n: "/opt/homebrew/bin/terminal-notifier")
     monkeypatch.setattr(macos.subprocess, "run", fake_run)
-    assert macos.send(Notification("T", "M", Path("/tmp/r.md"))) == "osascript-fallback"
+    assert macos.send(Notification("T", "M", Path("/tmp/r.md")), use_terminal_notifier=True) == "osascript-fallback"
     assert calls == ["/opt/homebrew/bin/terminal-notifier", "osascript"]
 
 
@@ -239,3 +244,14 @@ def test_macos_reports_both_failures(monkeypatch):
     from garmin_brief.platform.base import NotifyError
     with pytest.raises(NotifyError, match="osascript exited 1: boom"):
         macos.send(Notification("T", "M"))
+
+
+def test_macos_default_send_never_touches_terminal_notifier(monkeypatch):
+    calls = []
+
+    class P:
+        returncode, stderr, stdout = 0, "", ""
+
+    monkeypatch.setattr(macos.shutil, "which", lambda n: "/opt/homebrew/bin/terminal-notifier")
+    monkeypatch.setattr(macos.subprocess, "run", lambda cmd, **kw: calls.append(cmd[0]) or P())
+    assert macos.send(Notification("T", "M")) == "osascript" and calls == ["osascript"]

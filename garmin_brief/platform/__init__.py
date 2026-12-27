@@ -7,11 +7,11 @@ import sys
 from garmin_brief.platform.base import JobSpec, Notification, NotifyError, ScheduleError, ScheduleStatus
 
 
-def notify(note: Notification) -> str:
+def notify(note: Notification, macos_notifier: str = "osascript") -> str:
     """Show a native notification on the current OS. Returns the method used."""
     if sys.platform == "darwin":
         from garmin_brief.platform import macos
-        return macos.send(note)
+        return macos.send(note, use_terminal_notifier=macos_notifier == "terminal-notifier")
     if sys.platform == "win32":
         from garmin_brief.platform import windows
         return windows.send(note)

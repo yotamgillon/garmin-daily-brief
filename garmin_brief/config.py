@@ -33,6 +33,7 @@ class Config:
     fetch_delay_seconds: float = 1.0
     fetch_max_retries: int = 3
     stale_after_hours: float = 3.0
+    macos_notifier: str = "osascript"
     extra: dict = field(default_factory=dict)
 
     @property
@@ -71,6 +72,7 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         fetch_delay_seconds=float(fetch.get("delay_seconds", 1.0)),
         fetch_max_retries=int(fetch.get("max_retries", 3)),
         stale_after_hours=float(raw.get("freshness", {}).get("stale_after_hours", 3.0)),
+        macos_notifier=str(raw.get("notifications", {}).get("macos_notifier", "osascript")),
     )
     _validate(cfg)
     return cfg
@@ -87,6 +89,8 @@ def _validate(cfg: Config) -> None:
         datetime.strptime(cfg.morning_time, "%H:%M")
     except ValueError as exc:
         raise ConfigError(f"morning.time must be HH:MM, got {cfg.morning_time!r}") from exc
+    if cfg.macos_notifier not in ("osascript", "terminal-notifier"):
+        raise ConfigError('notifications.macos_notifier must be "osascript" or "terminal-notifier"')
     if cfg.stale_after_hours <= 0:
         raise ConfigError("freshness.stale_after_hours must be > 0")
     if cfg.sleep_retry_count < 0 or cfg.sleep_retry_minutes < 0:

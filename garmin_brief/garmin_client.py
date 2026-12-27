@@ -12,6 +12,7 @@ the token cache in ~/.garminconnect is persisted (by the library, mode 0600).
 from __future__ import annotations
 
 import getpass
+import logging
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,6 +21,10 @@ from typing import Any, Callable
 import garminconnect as gc
 
 TOKEN_DIR = Path.home() / ".garminconnect"
+
+# The library logs request paths (which contain the account's profile id) on retries.
+# Keep identifiers out of our logs; failures are reported through our own status lines.
+logging.getLogger("garminconnect").setLevel(logging.ERROR)
 
 
 class LoginRequired(Exception):
