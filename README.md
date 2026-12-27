@@ -32,7 +32,7 @@ Your Garmin data, summarized by Claude: on-demand summaries inside Claude Code (
 ## Install
 
 ```bash
-git clone <this-repo-url> garmin-daily-brief
+git clone https://github.com/yotamgillon/garmin-daily-brief.git
 cd garmin-daily-brief
 uv sync
 ```
