@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -99,7 +100,14 @@ def check_history(cfg: Config | None, raw_dir: Path = RAW_DIR) -> Check:
                  "Run: python -m garmin_brief backfill (a new device simply has little history yet)")
 
 
-def check_scheduler(cfg: Config | None, status_fn=schedule_status) -> Check:
+def _same_path(a: str, b: Path) -> bool:
+    try:
+        return os.path.normcase(Path(a).resolve()) == os.path.normcase(b.resolve())
+    except OSError:
+        return os.path.normcase(a) == os.path.normcase(str(b))
+
+
+def check_scheduler(cfg: Config | None, status_fn=schedule_status, project_root: Path = PROJECT_ROOT) -> Check:
     try:
         st = status_fn()
     except ScheduleError as exc:
@@ -107,6 +115,10 @@ def check_scheduler(cfg: Config | None, status_fn=schedule_status) -> Check:
     if not st.installed:
         return Check("Scheduled job", WARN, "not installed (no automatic morning brief)", "Run: python -m garmin_brief schedule install")
     detail = f"{st.schedule or 'installed'}; {st.detail}".rstrip("; ")
+    if st.project and not _same_path(st.project, project_root):
+        # The job name is machine-wide: a second clone would otherwise report another checkout's job as its own.
+        return Check("Scheduled job", WARN, f"installed, but it runs a different copy of this project ({st.project})",
+                     "Run: python -m garmin_brief schedule install  (this replaces that job; only one copy can be scheduled)")
     if cfg is not None:
         expected = tuple(f"{h:02d}:{m:02d}" for h, m in cfg.trigger_times())
         matches = (st.times == expected) if st.times is not None else bool(st.schedule and cfg.morning_time in st.schedule)

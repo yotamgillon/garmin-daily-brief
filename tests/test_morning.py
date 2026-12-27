@@ -219,7 +219,8 @@ def test_notification_failure_never_fails_the_job(tmp_path):
 
 def test_log_has_dates_and_status_but_no_health_values(tmp_path):
     run(tmp_path)
-    log = (tmp_path / "logs" / "morning-2026-03-20.log").read_text(encoding="utf-8")
+    lines = (tmp_path / "logs" / "morning-2026-03-20.log").read_text(encoding="utf-8").splitlines()
+    log = "\n".join(line.split(" ", 1)[1] for line in lines)      # drop the timestamps: their digits are not health data
     assert "report_saved" in log and "2026-03-20" in log
     for secret in ("7.0", "steps", "8000", "Slept 7h", "score", "55"):
         assert secret not in log

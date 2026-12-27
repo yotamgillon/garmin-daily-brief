@@ -133,6 +133,18 @@ def test_scheduler_check_cases():
     assert d.check_scheduler(CFG, lambda: ScheduleStatus(True, "daily 09:45", "Status: Ready", None)).status == d.OK
 
 
+def test_scheduler_check_warns_when_job_belongs_to_another_copy(tmp_path):
+    times = ("09:45", "10:05", "10:25", "10:45")
+    here, other = tmp_path / "mine", tmp_path / "other"
+    here.mkdir(); other.mkdir()
+    foreign = d.check_scheduler(CFG, lambda: ScheduleStatus(True, "daily 09:45", "loaded", times, str(other)), here)
+    assert foreign.status == d.WARN and "different copy" in foreign.detail and "schedule install" in foreign.fix
+    mine = d.check_scheduler(CFG, lambda: ScheduleStatus(True, "daily 09:45", "loaded", times, str(here)), here)
+    assert mine.status == d.OK
+    unknown = d.check_scheduler(CFG, lambda: ScheduleStatus(True, "daily 09:45", "loaded", times, None), here)
+    assert unknown.status == d.OK
+
+
 def test_claude_check():
     assert d.check_claude(lambda n: None).status == d.FAIL
     ok = d.check_claude(lambda n: "/x/claude", lambda *a, **k: subprocess.CompletedProcess(a, 0, "2.1 (Claude Code)\n", ""))

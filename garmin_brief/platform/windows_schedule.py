@@ -8,6 +8,7 @@ machine by the test suite: only command and XML construction are tested.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -95,4 +96,6 @@ def status(*, name: str = TASK_NAME, run: Runner = _run) -> ScheduleStatus:
         if sep:
             info[k.strip()] = v.strip()
     detail = ", ".join(f"{k}: {info[k]}" for k in ("Status", "Last Run Time", "Last Result", "Next Run Time") if k in info)
-    return ScheduleStatus(True, info.get("Start Time") and f"daily {info['Start Time']}", detail)
+    found = re.search(r'--project\s+(?:"([^"]+)"|(\S+))', info.get("Task To Run", ""))
+    project = (found.group(1) or found.group(2)) if found else None
+    return ScheduleStatus(True, info.get("Start Time") and f"daily {info['Start Time']}", detail, None, project)

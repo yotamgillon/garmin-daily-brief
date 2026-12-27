@@ -88,17 +88,19 @@ def status(*, label: str = LABEL, path: Path | None = None, run: Runner = _run) 
     if not path.exists():
         return ScheduleStatus(False, detail="not installed")
     times: tuple[str, ...] | None
+    project: str | None = None
     try:
         data = plistlib.loads(path.read_bytes())
         raw = data["StartCalendarInterval"]
         entries = raw if isinstance(raw, list) else [raw]
         times = tuple(f"{t['Hour']:02d}:{t['Minute']:02d}" for t in entries)
         schedule = "daily " + ", ".join(times)
+        project = data.get("WorkingDirectory")
     except (OSError, KeyError, TypeError, plistlib.InvalidFileException):
         schedule, times = None, None
     proc = run(["launchctl", "print", f"{_domain()}/{label}"])
     if proc.returncode != 0:
-        return ScheduleStatus(True, schedule, "installed but not loaded (run: python -m garmin_brief schedule install)", times)
+        return ScheduleStatus(True, schedule, "installed but not loaded (run: python -m garmin_brief schedule install)", times, project)
     info = {}
     for line in proc.stdout.splitlines():
         if "=" in line:
@@ -109,4 +111,4 @@ def status(*, label: str = LABEL, path: Path | None = None, run: Runner = _run) 
         parts.append(f"last exit code: {info['last exit code']}")
     if "runs" in info:
         parts.append(f"runs: {info['runs']}")
-    return ScheduleStatus(True, schedule, ", ".join(parts), times)
+    return ScheduleStatus(True, schedule, ", ".join(parts), times, project)

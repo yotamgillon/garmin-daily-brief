@@ -73,3 +73,4 @@ class ScheduleStatus:
     schedule: str | None = None  # e.g. "daily 09:45, 10:05, 10:25, 10:45"
     detail: str = ""
     times: tuple[str, ...] | None = None  # trigger times as HH:MM when the OS reports them all
+    project: str | None = None  # the project folder the installed job runs in (None = unknown)

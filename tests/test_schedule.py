@@ -91,6 +91,7 @@ def test_status_not_installed_and_loaded(tmp_path):
     st = mac.status(path=p, run=Recorder({"print": (0, out)}))
     assert st.installed and st.schedule == "daily 09:45, 10:05, 10:25, 10:45"
     assert st.times == ("09:45", "10:05", "10:25", "10:45")
+    assert st.project == str(SPEC.project_root)
     assert "state: not running" in st.detail and "last exit code: 0" in st.detail and "runs: 4" in st.detail
     assert "not loaded" in mac.status(path=p, run=Recorder({"print": (113, "")})).detail
 
