@@ -11,7 +11,7 @@ from garmin_brief.platform import windows_schedule as win
 from garmin_brief.platform.base import JobSpec, ScheduleError
 from garmin_brief.schedule import make_job_spec
 
-SPEC = JobSpec(Path("/Users/me/projects/garmin-daily-brief"), "/opt/homebrew/bin/uv", 9, 45,
+SPEC = JobSpec(Path("/Users/me/projects/garmin-daily-brief"), "/opt/homebrew/bin/uv", ((9, 45), (10, 5), (10, 25), (10, 45)),
                claude_path="/Users/me/.local/bin/claude", logs_dir=Path("/Users/me/projects/garmin-daily-brief/logs"))
 
 
@@ -30,16 +30,19 @@ class Recorder:
 
 
 def test_spec_time_and_uv_command():
-    assert SPEC.time_text == "09:45"
+    assert SPEC.time_text == "09:45" and SPEC.interval_minutes == 20
+    assert SPEC.schedule_text == "daily 09:45, 10:05, 10:25, 10:45"
     assert SPEC.run_args() == ["/opt/homebrew/bin/uv", "run", "--quiet", "--project", str(SPEC.project_root),
-                               "python", "-m", "garmin_brief", "morning"]
+                               "python", "-m", "garmin_brief", "morning", "--scheduled"]
 
 
 def test_plist_runs_morning_under_caffeinate_at_configured_time():
     p = mac.build_plist(SPEC)
     assert p["ProgramArguments"][:3] == ["/usr/bin/caffeinate", "-i", "/opt/homebrew/bin/uv"]
-    assert p["ProgramArguments"][-3:] == ["-m", "garmin_brief", "morning"]
-    assert p["StartCalendarInterval"] == {"Hour": 9, "Minute": 45}   # calendar interval => missed run fires on wake
+    assert p["ProgramArguments"][-4:] == ["-m", "garmin_brief", "morning", "--scheduled"]
+    # one calendar trigger per attempt: a trigger missed while asleep fires on wake, no run waits in-process
+    assert p["StartCalendarInterval"] == [{"Hour": 9, "Minute": 45}, {"Hour": 10, "Minute": 5},
+                                          {"Hour": 10, "Minute": 25}, {"Hour": 10, "Minute": 45}]
     assert "StartInterval" not in p and "KeepAlive" not in p
     assert p["WorkingDirectory"] == str(SPEC.project_root)
 
@@ -86,7 +89,8 @@ def test_status_not_installed_and_loaded(tmp_path):
     mac.install(spec_in(tmp_path), path=p, run=Recorder())
     out = "gui/501/com.x = {\n\tstate = not running\n\tlast exit code = 0\n\truns = 4\n}\n"
     st = mac.status(path=p, run=Recorder({"print": (0, out)}))
-    assert st.installed and st.schedule == "daily 09:45"
+    assert st.installed and st.schedule == "daily 09:45, 10:05, 10:25, 10:45"
+    assert st.times == ("09:45", "10:05", "10:25", "10:45")
     assert "state: not running" in st.detail and "last exit code: 0" in st.detail and "runs: 4" in st.detail
     assert "not loaded" in mac.status(path=p, run=Recorder({"print": (113, "")})).detail
 
@@ -95,18 +99,20 @@ def test_windows_xml_catches_up_missed_runs_and_runs_daily():
     xml = win.build_xml(SPEC)
     assert "<StartWhenAvailable>true</StartWhenAvailable>" in xml      # run ASAP after a missed start
     assert "T09:45:00</StartBoundary>" in xml and "<DaysInterval>1</DaysInterval>" in xml
+    # repeats every 20 min through the last retry (10:45 = 60 min after the first; +1 so it is included)
+    assert "<Interval>PT20M</Interval><Duration>PT61M</Duration>" in xml
     assert "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" in xml
     assert "<LogonType>InteractiveToken</LogonType>" in xml and "RunLevel>LeastPrivilege" in xml   # no admin, toasts work
     assert "<Command>/opt/homebrew/bin/uv</Command>" in xml and "garmin_brief morning" in xml
 
 
 def test_windows_xml_escapes_paths_with_special_characters():
-    spec = JobSpec(Path("C:/Users/A & B/<proj>"), "C:/Program Files/uv/uv.exe", 7, 5)
+    spec = JobSpec(Path("C:/Users/A & B/<proj>"), "C:/Program Files/uv/uv.exe", ((7, 5),))
     xml = win.build_xml(spec)
     assert "A &amp; B" in xml and "&lt;proj&gt;" in xml
     import xml.etree.ElementTree as ET
     ET.fromstring(xml.split("?>", 1)[1])      # well-formed
-    assert '"C:/Program Files/uv/uv.exe"'.strip('"') in xml and "T07:05:00" in xml
+    assert "C:/Program Files/uv/uv.exe" in xml and "T07:05:00" in xml and "<Repetition>" not in xml   # no retries => no repetition
 
 
 def test_windows_install_writes_utf16_xml_and_forces_overwrite(tmp_path):
@@ -135,6 +141,7 @@ def test_make_job_spec_uses_config_time(monkeypatch):
     monkeypatch.setattr("garmin_brief.schedule.shutil.which", lambda n: f"/bin/{n}")
     spec = make_job_spec(Config(morning_time="09:45"))
     assert (spec.hour, spec.minute, spec.uv_path, spec.claude_path) == (9, 45, "/bin/uv", "/bin/claude")
+    assert spec.times == ((9, 45), (10, 5), (10, 25), (10, 45))
 
 
 def test_make_job_spec_requires_uv(monkeypatch):

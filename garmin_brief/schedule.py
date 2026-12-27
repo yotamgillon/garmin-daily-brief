@@ -12,5 +12,4 @@ def make_job_spec(cfg: Config) -> JobSpec:
     uv = shutil.which("uv")
     if not uv:
         raise ScheduleError("`uv` was not found on PATH. Install it first: https://docs.astral.sh/uv/")
-    hour, minute = (int(part) for part in cfg.morning_time.split(":"))
-    return JobSpec(PROJECT_ROOT, uv, hour, minute, claude_path=shutil.which("claude"), logs_dir=LOGS_DIR)
+    return JobSpec(PROJECT_ROOT, uv, tuple(cfg.trigger_times()), claude_path=shutil.which("claude"), logs_dir=LOGS_DIR)

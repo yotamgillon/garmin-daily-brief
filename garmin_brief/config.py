@@ -40,6 +40,15 @@ class Config:
     def tz(self) -> ZoneInfo:
         return ZoneInfo(self.timezone)
 
+    def trigger_times(self) -> list[tuple[int, int]]:
+        """Clock times (hour, minute) at which the scheduler runs the morning job:
+        the morning time, then `sleep_retry_count` more every `sleep_retry_minutes`."""
+        hour, minute = (int(part) for part in self.morning_time.split(":"))
+        base = hour * 60 + minute
+        step = self.sleep_retry_minutes if self.sleep_retry_minutes > 0 else 0
+        count = self.sleep_retry_count if step else 0
+        return [divmod(base + i * step, 60) for i in range(count + 1)]
+
     def now(self) -> datetime:
         return datetime.now(self.tz)
 
@@ -95,3 +104,8 @@ def _validate(cfg: Config) -> None:
         raise ConfigError("freshness.stale_after_hours must be > 0")
     if cfg.sleep_retry_count < 0 or cfg.sleep_retry_minutes < 0:
         raise ConfigError("sleep_retry_count and sleep_retry_minutes must be >= 0")
+    h, m = (int(part) for part in cfg.morning_time.split(":"))
+    last = h * 60 + m + (cfg.sleep_retry_count * cfg.sleep_retry_minutes if cfg.sleep_retry_minutes else 0)
+    if last >= 24 * 60:
+        raise ConfigError("the morning time plus all sleep retries must end before midnight "
+                          "(lower sleep_retry_count / sleep_retry_minutes or use an earlier time)")

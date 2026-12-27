@@ -55,6 +55,7 @@ def fetch_day(
     *,
     raw_dir: Path = RAW_DIR,
     sleep: Callable[[float], None] = time.sleep,
+    now: datetime | None = None,
 ) -> Path:
     """Fetch every section for one day and write the cache file.
 
@@ -84,7 +85,7 @@ def fetch_day(
 
     payload = {
         "date": day.isoformat(),
-        "fetched_at": cfg.now().isoformat(),
+        "fetched_at": (now or cfg.now()).isoformat(),
         "sections": sections,
         "errors": errors,
     }
@@ -105,6 +106,7 @@ def fetch_days(
     raw_dir: Path = RAW_DIR,
     sleep: Callable[[float], None] = time.sleep,
     log: Callable[[str], None] = print,
+    now: datetime | None = None,
 ) -> tuple[int, int]:
     """Fetch the given days, skipping final cached ones. Returns (fetched, skipped)."""
     fetched = skipped = 0
@@ -112,7 +114,7 @@ def fetch_days(
         if not force and is_cached_final(day, cfg, raw_dir):
             skipped += 1
             continue
-        fetch_day(session, day, cfg, raw_dir=raw_dir, sleep=sleep)
+        fetch_day(session, day, cfg, raw_dir=raw_dir, sleep=sleep, now=now)
         fetched += 1
         log(f"fetched {day.isoformat()}")
     return fetched, skipped

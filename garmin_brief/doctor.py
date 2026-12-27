@@ -107,8 +107,11 @@ def check_scheduler(cfg: Config | None, status_fn=schedule_status) -> Check:
     if not st.installed:
         return Check("Scheduled job", WARN, "not installed (no automatic morning brief)", "Run: python -m garmin_brief schedule install")
     detail = f"{st.schedule or 'installed'}; {st.detail}".rstrip("; ")
-    if cfg is not None and st.schedule and not st.schedule.endswith(cfg.morning_time):
-        return Check("Scheduled job", WARN, f"{detail} (config says {cfg.morning_time})", "Run: python -m garmin_brief schedule install")
+    if cfg is not None:
+        expected = tuple(f"{h:02d}:{m:02d}" for h, m in cfg.trigger_times())
+        matches = (st.times == expected) if st.times is not None else bool(st.schedule and cfg.morning_time in st.schedule)
+        if not matches:
+            return Check("Scheduled job", WARN, f"{detail} (config says {', '.join(expected)})", "Run: python -m garmin_brief schedule install")
     return Check("Scheduled job", OK, detail)
 
 

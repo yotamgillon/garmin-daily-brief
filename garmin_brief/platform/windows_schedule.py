@@ -24,6 +24,15 @@ def _run(cmd: list[str]) -> "subprocess.CompletedProcess[str]":
     return subprocess.run(cmd, capture_output=True, text=True, timeout=60)
 
 
+def _repetition(spec: JobSpec) -> str:
+    """Repeat the trigger every interval until the last retry time (+1 min so it is included)."""
+    if spec.interval_minutes <= 0 or len(spec.times) < 2:
+        return ""
+    duration = (len(spec.times) - 1) * spec.interval_minutes + 1
+    return (f"<Repetition><Interval>PT{spec.interval_minutes}M</Interval>"
+            f"<Duration>PT{duration}M</Duration><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>")
+
+
 def build_xml(spec: JobSpec) -> str:
     args = spec.run_args()
     command, arguments = args[0], subprocess.list2cmdline(args[1:])
@@ -33,6 +42,7 @@ def build_xml(spec: JobSpec) -> str:
   <Triggers>
     <CalendarTrigger>
       <StartBoundary>2026-01-01T{spec.hour:02d}:{spec.minute:02d}:00</StartBoundary>
+      {_repetition(spec)}
       <Enabled>true</Enabled>
       <ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>
     </CalendarTrigger>

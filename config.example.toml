@@ -7,8 +7,8 @@ sleep_goal_hours = 8.0
 
 [morning]
 time = "07:30"                  # local time, HH:MM
-sleep_retry_count = 3           # retries if last night's sleep has not synced yet
-sleep_retry_minutes = 20        # wait between retries
+sleep_retry_count = 3           # extra scheduled attempts if last night's sleep has not synced yet
+sleep_retry_minutes = 20        # minutes between attempts (time + 3 x 20 min must end before midnight)
 
 [fetch]
 delay_seconds = 1.0             # pause between Garmin API calls

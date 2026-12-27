@@ -120,11 +120,17 @@ def test_history_counts_only_days_with_device_data(tmp_path):
 
 
 def test_scheduler_check_cases():
-    ok = d.check_scheduler(CFG, lambda: ScheduleStatus(True, "daily 09:45", "loaded"))
+    times = ("09:45", "10:05", "10:25", "10:45")
+    ok = d.check_scheduler(CFG, lambda: ScheduleStatus(True, "daily " + ", ".join(times), "loaded", times))
     assert ok.status == d.OK
     assert d.check_scheduler(CFG, lambda: ScheduleStatus(False, detail="not installed")).status == d.WARN
-    drift = d.check_scheduler(CFG, lambda: ScheduleStatus(True, "daily 07:30", "loaded"))
+    drift = d.check_scheduler(CFG, lambda: ScheduleStatus(True, "daily 07:30", "loaded", ("07:30",)))
     assert drift.status == d.WARN and "schedule install" in drift.fix
+    # same first time but different retry settings than config => also drift
+    old_retries = d.check_scheduler(CFG, lambda: ScheduleStatus(True, "daily 09:45", "loaded", ("09:45",)))
+    assert old_retries.status == d.WARN
+    # Windows only reports the start time
+    assert d.check_scheduler(CFG, lambda: ScheduleStatus(True, "daily 09:45", "Status: Ready", None)).status == d.OK
 
 
 def test_claude_check():

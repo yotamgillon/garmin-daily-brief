@@ -1,8 +1,9 @@
 """macOS scheduler: a launchd LaunchAgent.
 
-StartCalendarInterval means a run missed while the Mac was asleep fires on wake.
-The command is wrapped in `caffeinate -i` so the Mac does not idle-sleep while the
-job waits between sleep-sync retries.
+StartCalendarInterval means a run missed while the Mac was asleep fires on wake. The job
+is triggered at the morning time and at each sleep-sync retry time; every run does one
+pass and exits, so no run depends on the Mac staying awake. `caffeinate -i` still wraps
+the command so a run in progress is not interrupted by idle sleep.
 """
 
 from __future__ import annotations
@@ -44,7 +45,9 @@ def build_plist(spec: JobSpec, label: str = LABEL, extra_args: list[str] | None 
         "Label": label,
         "ProgramArguments": [CAFFEINATE, "-i", *spec.run_args(), *(extra_args or [])],
         "WorkingDirectory": str(spec.project_root),
-        "StartCalendarInterval": {"Hour": spec.hour, "Minute": spec.minute},
+        # One dict per trigger. A trigger missed while the Mac sleeps fires once on wake
+        # (coalesced); the job itself decides whether that run is the final attempt.
+        "StartCalendarInterval": [{"Hour": h, "Minute": m} for h, m in spec.times],
         "EnvironmentVariables": {"PATH": _path_value(spec), "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
         "StandardOutPath": str(logs / "launchd.out.log"),
         "StandardErrorPath": str(logs / "launchd.err.log"),
@@ -84,15 +87,18 @@ def status(*, label: str = LABEL, path: Path | None = None, run: Runner = _run) 
     path = path or plist_path(label)
     if not path.exists():
         return ScheduleStatus(False, detail="not installed")
+    times: tuple[str, ...] | None
     try:
         data = plistlib.loads(path.read_bytes())
-        t = data["StartCalendarInterval"]
-        schedule = f"daily {t['Hour']:02d}:{t['Minute']:02d}"
-    except (OSError, KeyError, plistlib.InvalidFileException):
-        schedule = None
+        raw = data["StartCalendarInterval"]
+        entries = raw if isinstance(raw, list) else [raw]
+        times = tuple(f"{t['Hour']:02d}:{t['Minute']:02d}" for t in entries)
+        schedule = "daily " + ", ".join(times)
+    except (OSError, KeyError, TypeError, plistlib.InvalidFileException):
+        schedule, times = None, None
     proc = run(["launchctl", "print", f"{_domain()}/{label}"])
     if proc.returncode != 0:
-        return ScheduleStatus(True, schedule, "installed but not loaded (run: python -m garmin_brief schedule install)")
+        return ScheduleStatus(True, schedule, "installed but not loaded (run: python -m garmin_brief schedule install)", times)
     info = {}
     for line in proc.stdout.splitlines():
         if "=" in line:
@@ -103,4 +109,4 @@ def status(*, label: str = LABEL, path: Path | None = None, run: Runner = _run) 
         parts.append(f"last exit code: {info['last exit code']}")
     if "runs" in info:
         parts.append(f"runs: {info['runs']}")
-    return ScheduleStatus(True, schedule, ", ".join(parts))
+    return ScheduleStatus(True, schedule, ", ".join(parts), times)

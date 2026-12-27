@@ -81,7 +81,7 @@ You can also run the digest yourself: `digest --day yesterday`, `--week last`, `
 
 ### The morning brief
 
-Every day at your chosen time the job fetches yesterday and last night, waits for your sleep to sync if needed (3 tries, 20 minutes apart by default), asks Claude for a short brief, saves it as `reports/YYYY-MM-DD.md` and shows a notification with the headline. Run it by hand any time with `uv run python -m garmin_brief morning`.
+Every day at your chosen time the job fetches yesterday and last night, asks Claude for a short brief, saves it as `reports/YYYY-MM-DD.md` and shows a notification with the headline. If last night's sleep has not synced yet it stays quiet and tries again 20 minutes later, up to 3 more times (so by default 09:45, 10:05, 10:25, 10:45; change `sleep_retry_count` and `sleep_retry_minutes` under `[morning]`). The last attempt sends the brief with what exists and says sleep is not synced. Run it by hand any time with `uv run python -m garmin_brief morning`, which always sends immediately.
 
 - **Data freshness:** code cannot force your device to sync. Every summary and brief shows the `Last sync` time, and when it is older than 3 hours (`[freshness] stale_after_hours`) the notification says "Open Garmin Connect on your phone to sync".
 - **If your login expired** the notification says `Garmin login expired, run: python -m garmin_brief login`.
@@ -110,7 +110,7 @@ Then delete the project folder. `data/`, `reports/`, `logs/` and `config.toml` l
 | `fetch --date D` / `--from D --to D [--force]` | Cache raw Garmin data in `data/raw/` |
 | `backfill [--days N]` | One-off history download for baselines (default 30 days, stops where your device has no data) |
 | `digest --day/--week/--month/--last/--from` | Compact JSON for Claude (fetches only the requested days) |
-| `morning [--no-notify] [--no-retry]` | Fetch, summarize, save the report, notify |
+| `morning [--no-notify]` | Fetch, summarize, save the report, notify (the scheduled job runs it as `morning --scheduled`) |
 | `schedule install\|remove\|status` | Manage the daily job |
 | `sync-status` | When your device last synced |
 
@@ -130,7 +130,7 @@ Exit codes: `3` login needed (run `login`), `4` Garmin rate limit (wait and retr
 - **Sync freshness is account-level.** The `Last sync` time is the last upload from *any* device on your Garmin account. If you own more than one Garmin device (for example a watch plus a band), a recent sync from one can hide that another is out of date. If a summary looks incomplete, open Garmin Connect on your phone and let each device sync.
 - **Your device decides what exists.** A screenless band may not report everything a watch does. Missing metrics are marked unavailable, never guessed.
 - **macOS notifications** are shown with `osascript`: they show the headline and the report path, but a click cannot open the report. Optional: `brew install terminal-notifier` and set `macos_notifier = "terminal-notifier"` under `[notifications]` makes a click open the report, but macOS must grant it notification permission, which it does not always do. `osascript` is used automatically when it fails.
-- **The Mac must be awake for the job to make progress.** The macOS job runs only while you are logged in, and a run missed while the Mac sleeps fires on wake. But a laptop on battery with the lid closed only wakes for a couple of seconds at a time, and `caffeinate` cannot prevent that, so the brief then arrives only when you next use the Mac (or it is on power). Keeping the Mac plugged in, or the lid open, makes the 09:45-style schedule reliable.
+- **A sleeping computer delays the brief.** The macOS job runs only while you are logged in. Each attempt is a separate scheduled run that does one quick pass, so nothing waits while the Mac sleeps; triggers missed during sleep fire once on wake and, being after the last attempt, send the brief with whatever data exists. A laptop on battery with the lid closed wakes only for seconds at a time, so the brief then appears when you next open it. Keeping the Mac plugged in, or the lid open, makes the schedule on time.
 - **Windows** support (Task Scheduler with run-after-missed-start, PowerShell toast) is built and unit tested for the commands it generates, but has had less real-world testing than macOS. Please report problems.
 - **Baselines** need history. A new device has little, so comparisons are labeled `baseline: N days` until it has 7.
 

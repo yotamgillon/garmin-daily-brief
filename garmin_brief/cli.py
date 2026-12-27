@@ -60,8 +60,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     mo = sub.add_parser("morning", help="Fetch, summarize with headless Claude, save the report, notify")
     mo.add_argument("--no-notify", action="store_true", help="skip the desktop notification")
-    mo.add_argument("--no-retry", action="store_true", help="do not wait for last night's sleep to sync")
+    mo.add_argument("--scheduled", action="store_true",
+                    help="run as one scheduler trigger: wait quietly for sleep data until the last trigger of the morning")
     mo.add_argument("--date", type=_parse_date, help="pretend today is this date (testing)")
+    mo.add_argument("--at", metavar="HH:MM", help="with --date: pretend the time of day is this (default 12:00)")
 
     sch = sub.add_parser("schedule", help="Manage the daily morning job")
     sch.add_argument("action", choices=["install", "remove", "status"])
@@ -176,30 +178,23 @@ def cmd_backfill(args: argparse.Namespace) -> int:
 def cmd_morning(args: argparse.Namespace) -> int:
     from datetime import datetime, time as dtime
 
-    from garmin_brief.morning import TITLES, LOGIN_EXPIRED, run_morning
-    from garmin_brief.platform import Notification, notify
+    from garmin_brief.morning import run_morning
+    from garmin_brief.platform import notify
 
     cfg = load_config()
-    now = datetime.combine(args.date, dtime(7, 30), cfg.tz) if args.date else None
-    try:
-        session = gcl.GarminSession.from_tokens()
-    except gcl.LoginRequired:
-        # Tokens already unusable: tell the user through the notification too.
-        if not args.no_notify:
-            try:
-                notify(Notification(TITLES[cfg.language], LOGIN_EXPIRED[cfg.language]))
-            except Exception:  # noqa: BLE001
-                pass
-        raise
+    now = None
+    if args.date:
+        hh, mm = (int(x) for x in (args.at or "12:00").split(":"))
+        now = datetime.combine(args.date, dtime(hh, mm), cfg.tz)
     result = run_morning(
-        cfg, session, now=now,
+        cfg, gcl.GarminSession.from_tokens,
+        scheduled=args.scheduled, now=now,
         notify=None if args.no_notify else (lambda n: notify(n, cfg.macos_notifier)),
-        retries_allowed=0 if args.no_retry else None,
     )
     if result.report_path:
         print(f"report: {result.report_path}")
         print(f"headline: {result.headline}")
-    print(f"status: {result.status} (sleep synced: {result.sleep_synced}, retries: {result.retries})")
+    print(f"status: {result.status} (sleep synced: {result.sleep_synced}, attempt {result.attempt})")
     return result.exit_code
 
 
@@ -211,7 +206,9 @@ def cmd_schedule(args: argparse.Namespace) -> int:
         cfg = load_config()
         spec = make_job_spec(cfg)
         where = install_schedule(spec)
-        print(f"Installed: morning brief daily at {spec.time_text} ({cfg.timezone}).\n  {where}")
+        print(f"Installed: morning brief {spec.schedule_text} ({cfg.timezone}).\n  {where}")
+        if len(spec.times) > 1:
+            print("  (the later times only act if last night's sleep has not synced yet; the last one sends the brief regardless)")
         print(f"To change the time, edit [morning] time in config.toml and run: python -m garmin_brief schedule install")
         if spec.claude_path is None:
             print("Warning: the `claude` CLI was not found on PATH, so briefs will use the plain fallback summary.")
